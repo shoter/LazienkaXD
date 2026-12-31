@@ -23,7 +23,8 @@ export default {
     { type: 'health', x: .675, z: .25 }, { type: 'health', x: -.63, z: .68 }, { type: 'health', x: .1, z: -.975 }, { type: 'health', x: -.525, z: -.4 }, { type: 'ammo', x: .3, z: 1.575 },
     { type: 'ammo', x: .25, z: -.4 }, { type: 'ammo', x: -.65, z: 1.25 }, { type: 'ammo', x: .05, z: -1.425 }, { type: 'ammo', x: .63, z: -1.615 }, { type: 'health', x: .7, z: 1.75 },
   ],
-  puddles: [{ x: 0, z: -1.52, r: .17 }, { x: 0, z: -.30, r: .17 }, { x: .30, z: -1.04, r: .15 }, { x: .62, z: 1.80, r: .10 }, { x: -.02, z: .62, r: .11 }],
+  // Puddles decide matches: keep as much water near the green base as near the tan one, and none on a home flag.
+  puddles: [{ x: 0, z: -1.52, r: .11 }, { x: 0, z: -.30, r: .17 }, { x: .62, z: -.72, r: .12 }, { x: .40, z: 1.72, r: .12 }, { x: -.02, z: .62, r: .13 }],
   // Water drips from the fittings; the front one lands in the bucket. Each stage drips faster and spreads the puddles.
   leaks: {
     drips: LEAKS.map(z => ({ x: 0, z, top: 2.6, floor: z > .8 ? .221 : .0025 })),
@@ -153,7 +154,9 @@ function build(kit, scene) {
   kit.cyl([-.66, .42, 1.64], [-.66, .42, 1.677], .22, M.steel, DECO, 36); kit.cyl([-.66, .42, 1.677], [-.66, .42, 1.683], .17, M.glassDark, DECO, 36);
   kit.cyl([-.45, .765, 1.65], [-.45, .765, 1.675], .035, M.chrome, DECO); kit.box(-.90, .74, 1.65, -.74, .79, 1.656, M.dark, DECO);
   kit.ramp(-.335, -.165, [[.02, 0], [1.28, .86], [1.56, .86], [1.56, 0]], M.card);
-  kit.block(-.65, .79, .92, .20, .065, .15, M.red, 0, .004); // toothpaste box bridging vanity and washer
+  kit.ramp(-.357, -.335, [[.02, 0], [.97, .648], [.97, 0]], M.card); // closes the crack along the vanity, where soldiers got stuck
+  // A slim pull-out cupboard fills the gap between vanity and washer, or soldiers fall in and cannot get out.
+  kit.box(-.97, 0, .866, -.357, .836, .974, M.gk); kit.box(-.357, .66, .872, -.350, .82, .968, M.white, DECO); kit.cyl([-.344, .74, .892], [-.344, .74, .948], .005, M.chrome, DECO, 10); kit.block(-.86, .836, .92, .18, .065, .07, M.red, .1, .004);
   // Mirror above the sink.
   kit.box(-1.012, 1.15, .15, -1.0, 1.95, .85, kit.std(0xcfe0e6, .04, { metalness: 1 }), DECO);
 

@@ -8,14 +8,14 @@ import * as art from './prints.js';
 
 const PI = Math.PI, deg = PI / 180;
 
-export function buildWindowSide(kit, scene, room) {
+export function buildWindowSide(kit, room) {
   const { craft: c, light } = room, rnd = () => kit.rnd(), P = (color, rough = .6, more) => kit.paint(color, { rough, ...more });
-  const oak = c.wood(0xb39a7c), oakAlong = c.wood(0xb39a7c, true), top = c.wood(0xc2a986), T = { c, kit, light, rnd, P, oak, oakAlong, top, room };
+  const oak = c.wood(0xb0a18e), oakAlong = c.wood(0xb0a18e, true), top = c.wood(0xbeb09b), T = { c, kit, light, rnd, P, oak, oakAlong, top };
   scarfOnDoor(T); plant(T); bookshelf(T); glassCabinet(T); sill(T); wireTable(T); nightstand(T); desk(T); computer(T); deskTop(T); chair(T); rug(T); cables(T);
 }
 
 function scarfOnDoor({ kit, c, rnd }) {
-  const blue = c.print('cloth', 150, 512, art.scarf(rnd, '#0f58b8', [[0, .06, '#17419a'], [.94, 1, '#17419a']], '#2a6fd0')), white = c.print('cloth', 150, 512, art.scarf(rnd, '#dcdce0', [[.2, .34, '#2459b0'], [.66, .8, '#2459b0']], '#e8e8ea'));
+  const blue = c.print('cloth', 150, 512, art.scarf(rnd, '#1766cf', [[0, .06, '#1a50b4'], [.94, 1, '#1a50b4']], '#2f7ce0')), white = c.print('cloth', 150, 512, art.scarf(rnd, '#dcdce0', [[.2, .34, '#2459b0'], [.66, .8, '#2459b0']], '#e8e8ea'));
   kit.place({ x: -.75, z: -2.115, ry: -Math.atan2(.238, .77) }, () => {
     const hang = (print, low, wide, off, seed) => c.sheet(10, 22, (u, v) => { const t = 1 - v, w = .06 + (wide - .06) * Math.min(1, t * 2.6) ** .7; return [.725 + .045 * Math.min(1, t * 2) + (u - .5) * w, 1.125 - (1.125 - low) * t, -.066 - off * Math.min(1, t * 4) - .007 * Math.sin(u * 8 + seed + t * 2) * Math.min(1, t * 3)]; }, print, DECO);
     hang(blue, .25, .18, .004, 0); hang(white, .32, .14, .034, 0); c.sheet(4, 6, (u, v) => { const a = v * PI; return [.693 + u * .045, 1.12 + Math.sin(a) * .02, -.058 - .02 * Math.cos(a)]; }, blue, TINY);
@@ -29,7 +29,7 @@ function plant({ kit, c, rnd, P, light }) {
   c.lathe([[.093, .172], [.05, .178], [0, .18]], x, 0, z, P(0x241c17, 1), TINY, 20); light.shade(x - .09, 0, z - .09, x + .09, .19, z + .09); c.ground(x - .08, z - .08, x + .08, z + .08, .05);
   // [angle, start radius, length, outward lean at the tip, width, twist]
   for (const [a, r, l, lean, w, tw] of [[-1.9, .025, .47, .05, .058, .2], [-.9, .03, .43, .09, .055, -.3], [2.75, .03, .5, .22, .06, .5], [-2.6, .04, .3, .1, .05, .1], [.3, .04, .27, .1, .05, .4], [-.3, .035, .33, .12, .05, -.2], [2.1, .04, .25, .12, .05, .2], [.9, .055, .2, .16, .052, 0], [1.6, .055, .19, .17, .05, .3], [2.4, .05, .2, .19, .05, -.3], [0, .06, .2, .17, .048, .1], [3.3, .05, .21, .18, .05, 0], [-1.3, .05, .24, .1, .046, .3]]) {
-    const ca = Math.cos(a), sa = Math.sin(a); c.sheet(4, 12, (u, v) => { const s = u * 2 - 1, half = w / 2 * Math.min(1, .5 + v * 1.3) * Math.sqrt(Math.max(0, 1 - Math.max(0, v - .45) ** 2 / .3025)), t = tw * v, out = r + lean * v ** 1.8 + Math.abs(s) * .006 * Math.cos(t), side = s * half; return [x + ca * out - sa * side * Math.cos(t), .165 + l * (v - .28 * (lean / l) ** 2 * v * v), z + sa * out + ca * side * Math.cos(t) + side * Math.sin(t) * .5]; }, leaf, DECO);
+    const ca = Math.cos(a), sa = Math.sin(a); c.sheet(4, 12, (u, v) => { const s = u * 2 - 1, half = w / 2 * Math.min(1, .5 + v * 1.3) * Math.sqrt(Math.max(0, 1 - Math.max(0, v - .45) ** 2 / .3025)), t = tw * v, out = r + .68 * lean * v ** 1.8 + Math.abs(s) * .006 * Math.cos(t), side = s * half; return [x + ca * out - sa * side * Math.cos(t), .165 + l * (v - .28 * (lean / l) ** 2 * v * v), z + sa * out + ca * side * Math.cos(t) + side * Math.sin(t) * .5]; }, leaf, DECO);
   }
 }
 
@@ -53,7 +53,7 @@ function bookshelf({ kit, c, rnd, P, light }) {
   folded(1.135, y + .155, -2.1, .17, .05, .19, [0x3f62b8, 0x4a70c8]); drop(cloth(140, 120, '#3f62b8', [[0, 1, '#3f62b8']], '#5a80d8'), 1.135, y + .2, -2.0, .17, .055, .05);
   folded(.575, y, -2.095, .2, .1, .2, [0x20211f, 0x272826, 0x1c1d1b, 0xe2e4e0]); drop(cloth(130, 130, '#e2e4e0', [[.35, .5, '#2f8a4a'], [.6, .66, '#b3322c']], '#f0f0ee'), .555, y + .098, -1.998, .15, .07, .09, -.1);
   drop(cloth(150, 220, '#a6281e', [[.75, .2, '#c08a26', true]], '#ece4dc'), .715, y + .06, -1.952, .15, .24, .13); y = .41;
-  for (const [x, dy, w, h, z] of [[.713, 0, .315, .135, -2.145], [.71, .137, .32, .09, -2.145], [1.044, 0, .328, .11, -2.155], [1.045, .112, .33, .11, -2.155]]) { box(x, y + dy, z, w - .006, h - .034, .184, 0xb3201f, {}); kit.block(x, y + dy + h - .036, z, w, .036, .19, P(0xbf2a26, .5), 0, .002, undefined, 1); c.tube([[x + w * .1, y + dy + h * .3, z + .0925], [x + w * .22, y + dy + h * .22, z + .0925], [x + w * .42, y + dy + h * .52, z + .0925]], .0035, P(0xe8dcd8, .6), TINY); }
+  for (const [x, dy, w, h, z] of [[.713, 0, .315, .135, -2.145], [.71, .137, .32, .09, -2.145], [1.044, 0, .328, .11, -2.155], [1.045, .112, .33, .11, -2.155]]) { box(x, y + dy, z, w - .006, h - .034, .184, 0xb3201f, {}); kit.block(x, y + dy + h - .036, z, w, .036, .19, P(0xbf2a26, .5), 0, .002, undefined, 1); kit.box(x - w * .4, y + dy + h * .16, z + .0915, x - w * .12, y + dy + h * .46, z + .0925, P(0xe8dcd8, .6), TINY); for (const q of [.24, .36]) kit.box(x - w * .37, y + dy + h * q, z + .092, x - w * .16, y + dy + h * (q + .035), z + .0929, P(0x8c8480, .6), TINY); }
   kit.cyl([.498, y, -2.045], [.498, y + .215, -2.045], .0425, P(0x23282c, .8)); for (const dy of [.012, .2]) kit.cyl([.498, y + dy, -2.045], [.498, y + dy + .006, -2.045], .0432, P(0x4a5055, .5), TINY); y = .095;
   let h = y; for (const [w, t, d, col, r] of [[.23, .022, .18, 0x2f5a8c, .05], [.215, .018, .17, 0xd8d6d0, -.06], [.22, .026, .175, 0x6a4a34, .02], [.2, .02, .16, 0x1f3f5c, .1]]) { kit.block(.575, h, -2.09, w, t, d, P(col, .6), r, .002, undefined, 1); kit.block(.575, h + .003, -2.087, w - .008, t - .006, d, P(0xe8e4d8, .9), r, .001, TINY, 1); h += t; }
   kit.block(.565, h, -2.1, .16, .125, .12, P(0x7b2f4c, .5), .1, .006, undefined, 1); kit.block(.655, h, -2.08, .05, .09, .1, P(0x8c2f8a, .5), -.2, .004, undefined, 1);
@@ -69,11 +69,11 @@ function bookshelf({ kit, c, rnd, P, light }) {
   // Strap and tag in the gap beside the cabinet.
   kit.box(1.246, 1.2, -1.97, 1.258, 1.74, -1.955, P(0x18181a, .8), DECO); kit.box(1.244, 1.42, -1.954, 1.26, 1.5, -1.952, P(0xdedcd6, .8), TINY);
 }
-/** Invented figure made of cubes, with a stepped blade in its hand. */
+/** Invented tin robot made of cubes, with a wooden stick in its hand. */
 function blocky(kit, P, x, y, z) {
-  const b = (dx, dy, dz, w, h, d, col, o) => kit.block(x + dx, y + dy, z + dz, w, h, d, P(col, .7), -.25, .001, o, 1), brown = 0x7a4526, tan = 0xa86436;
-  for (const s of [-1, 1]) b(s * .012, 0, 0, .021, .055, .022, 0x4a2c1c); b(0, .055, 0, .048, .052, .024, brown); b(0, .107, 0, .056, .054, .054, tan); b(0, .15, 0, .06, .015, .058, 0x5a3420); for (const s of [-1, 1]) { b(s * .035, .058, .002, .02, .048, .022, tan); b(s * .013 + .008, .13, .027, .01, .008, .004, 0x1b1512, TINY); }
-  for (let i = 0; i < 8; i++) for (const k of [0, 1]) b(-.04 - i * .0135, .036 + i * .0085 + k * .0085 - (i % 2) * .002, .036, .0135, .0105, .008, (i + k) % 3 ? 0x1fa3a0 : 0x55d0c8, TINY); b(-.03, .025, .036, .03, .009, .008, 0x5a3a24, TINY);
+  const b = (dx, dy, dz, w, h, d, col, o) => kit.block(x + dx, y + dy, z + dz, w, h, d, P(col, .7), -.25, .001, o, 1), body = 0x55707c, pale = 0xb9c4c2;
+  for (const s of [-1, 1]) b(s * .012, 0, 0, .021, .055, .022, 0x3a4650); b(0, .055, 0, .048, .052, .024, body); b(0, .107, 0, .056, .054, .054, pale); b(0, .15, 0, .06, .015, .058, 0xd9822e); for (const s of [-1, 1]) { b(s * .035, .058, .002, .02, .048, .022, pale); b(s * .013 + .008, .13, .027, .01, .008, .004, 0x1b1512, TINY); }
+  for (let i = 0; i < 8; i++) for (const k of [0, 1]) b(-.04 - i * .0135, .036 + i * .0085 + k * .0085 - (i % 2) * .002, .036, .0135, .0105, .008, (i + k) % 3 ? 0xb8863a : 0xd9ac58, TINY); b(-.03, .025, .036, .03, .009, .008, 0x5a3a24, TINY);
 }
 function smiley(kit, c, P, x, y, z) {
   const o = TINY, yel = P(0xccc92f, .9), green = P(0x80be44, .9), dark = P(0x1c1a14, .7);
@@ -81,7 +81,7 @@ function smiley(kit, c, P, x, y, z) {
 }
 
 function glassCabinet({ kit, c, rnd, P, light }) {
-  const m = c.wood(0x473732, false, .45), l = c.wood(0x473732, true, .45), x0 = 1.264, x1 = 1.831, z0 = -2.25, z1 = -1.805, B = (a, b, d, e, f, g, w = m) => kit.box(a, b, d, e, f, g, w, { solid: false });
+  const m = c.wood(0x4d423f, false, .45), l = c.wood(0x4d423f, true, .45), x0 = 1.264, x1 = 1.831, z0 = -2.25, z1 = -1.805, B = (a, b, d, e, f, g, w = m) => kit.box(a, b, d, e, f, g, w, { solid: false });
   kit.blocker(x0, 0, z0, x1, 1.99, z1); light.shade(x0, 0, z0, x1, 1.99, z1); c.ground(x0, z0, x1, z1, .05);
   B(x0, 0, z0, x0 + .02, 1.93, z1 - .02); B(x1 - .02, 0, z0, x1, 1.93, z1 - .02); B(x0, 0, z1 - .025, x0 + .055, 1.93, z1); B(x1 - .055, 0, z1 - .025, x1, 1.93, z1); B(x0 - .004, 1.93, z0, x1 + .004, 1.99, z1 + .006, l); B(x0 + .055, 0, z1 - .03, x1 - .055, .037, z1 - .01, l); B(x0 + .02, .04, z0, x1 - .02, 1.93, z0 + .008);
   // Doors, a hair behind the frame, with dark gaps around them.
@@ -118,22 +118,24 @@ function sill({ kit, c, rnd, P }) {
 }
 
 function wireTable({ kit, c, P, light }) {
+  kit.cast = false; // its shadow is baked: the jug would draw a figure on the floor
   const x = 1.44, z = -.222, wire = P(0xdcdcd4, .4), o = { solid: false }, at = (r, a, y) => [x + r * Math.cos(a), y, z + r * Math.sin(a)], step = PI / 4;
-  c.lathe([[0, .385], [.2, .385], [.205, .389], [.205, .408]], x, 0, z, P(0xcbb48f, .55), undefined, 48); kit.cyl([x, .4, z], [x, .4085, z], .203, c.wood(0xc3a982, true), undefined, 48);
+  c.lathe([[0, .385], [.2, .385], [.205, .389], [.205, .408]], x, 0, z, P(0xc9b698, .55), undefined, 48); kit.cyl([x, .4, z], [x, .4085, z], .203, c.wood(0xc9b492, true), undefined, 48);
   for (const [r, y] of [[.195, .38], [.168, .19], [.142, .004]]) c.torus(x, y, z, r, .003, wire, o, { rx: PI / 2, seg: 48, sides: 6 }); c.torus(x, .19, z, .03, .0025, wire, o, { rx: PI / 2, seg: 16, sides: 5 });
   for (let i = 0; i < 8; i++) { const a = i * step + .2; const w = (p, q) => kit.cyl(p, q, .0021, wire, o, 6); w(at(.03, a, .19), at(.168, a, .19)); for (const s of [-1, 1]) { w(at(.142, a, .004), at(.168, a + s * step / 2, .19)); w(at(.168, a + s * step / 2, .19), at(.195, a + s * step, .38)); w(at(.142, a, .004), at(.182, a + s * step * .25, .285)); w(at(.182, a + s * step * .25, .285), at(.195, a, .38)); } w(at(.142, a, .004), at(.195, a, .38)); const [px, , pz] = at(.146, a, 0); kit.blocker(px - .013, 0, pz - .013, px + .013, .1, pz + .013); } // soldiers squeeze through between the feet
   light.shade(x - .15, .385, z - .15, x + .15, .408, z + .15); c.ground(x - .12, z - .12, x + .12, z + .12, .08);
-  const y = .408, jx = 1.365, jz = -.235, glass = P(0xdfe8e6, .04, { opacity: .3 }); // jug with a little amber drink
-  c.lathe([[0, .004], [.043, 0], [.05, .02], [.051, .06], [.043, .1], [.033, .135], [.034, .155], [.044, .19]], jx, y, jz, glass, undefined, 32); c.lathe([[0, .006], [.043, .006], [.0485, .02], [.049, .034], [0, .034]], jx, y, jz, P(0xb98a3e, .1, { opacity: .7 }), TINY, 28); c.torus(jx, y + .19, jz, .044, .0018, P(0xe8efed, .1, { opacity: .7 }), TINY, { rx: PI / 2 }); c.tube([[jx - .036, y + .165, jz - .012], [jx - .075, y + .15, jz - .025], [jx - .082, y + .09, jz - .027], [jx - .046, y + .055, jz - .015]], .0045, P(0xdfe8e6, .05, { opacity: .5 })); c.ball(jx + .012, y + .036, jz + .01, .02, .008, .015, P(0xe4d23c, .5), TINY); kit.blocker(jx - .045, y, jz - .045, jx + .045, y + .15, jz + .045);
+  const y = .408, jx = 1.365, jz = -.235, glass = P(0xe4ecea, .04, { opacity: .42 }); // jug with a little amber drink
+  c.lathe([[0, .004], [.043, 0], [.05, .02], [.051, .06], [.043, .1], [.033, .135], [.034, .155], [.044, .19]], jx, y, jz, glass, undefined, 32); c.lathe([[0, .006], [.043, .006], [.0485, .02], [.049, .034], [0, .034]], jx, y, jz, P(0xb98a3e, .1, { opacity: .7 }), TINY, 28); c.torus(jx, y + .19, jz, .044, .0018, P(0xe8efed, .1, { opacity: .7 }), TINY, { rx: PI / 2 }); c.tube([[jx - .036, y + .165, jz - .012], [jx - .075, y + .15, jz - .025], [jx - .082, y + .09, jz - .027], [jx - .046, y + .055, jz - .015]], .0065, P(0xe4ecea, .05, { opacity: .6 })); c.ball(jx + .012, y + .036, jz + .01, .02, .008, .015, P(0xe4d23c, .5), TINY); kit.blocker(jx - .045, y, jz - .045, jx + .045, y + .15, jz + .045);
   c.tube([[1.42, .412, -.33], [1.5, .412, -.3], [1.49, .412, -.22], [1.42, .412, -.2], [1.36, .412, -.12]], .003, P(0x1a1a1a, .6)); for (const [a, b, r] of [[1.415, -.335, .4], [1.355, -.112, .9]]) kit.block(a, y, b, .012, .007, .026, P(0x222224, .5), r, .002, TINY, 1);
+  kit.cast = true;
 }
 
 /** Drawer front facing -x with a bow handle. */
-function drawer({ kit, P }, oak, x, y0, y1, z0, z1) { kit.box(x, y0, z0, x + .017, y1, z1, oak); }
+function drawer({ kit }, oak, x, y0, y1, z0, z1) { kit.box(x, y0, z0, x + .017, y1, z1, oak); }
 
 function nightstand(t) {
   const { kit, c, P, oak, oakAlong, light } = t, x0 = 1.43, x1 = 1.735, z0 = .24, z1 = .645;
-  for (const z of [z0, z1 - .018]) { kit.box(x0, .008, z, x1, .437, z + .018, oak); kit.blocker(x0, 0, z - .004, x1, .437, z + .022); } kit.box(x0 - .005, .437, z0 - .005, x1, .455, z1, c.wood(0xb39a7c)); drawer(t, oakAlong, x0, .26, .433, z0 + .02, z1 - .02);
+  for (const z of [z0, z1 - .018]) { kit.box(x0, .008, z, x1, .437, z + .018, oak); kit.blocker(x0, 0, z - .004, x1, .437, z + .022); } kit.box(x0 - .005, .437, z0 - .005, x1, .455, z1, oak); drawer(t, oakAlong, x0, .26, .433, z0 + .02, z1 - .02);
   kit.box(x0 + .018, .262, z0 + .018, x1, .436, z1 - .018, oak); kit.box(x0, .007, z0 + .018, x1, .025, z1 - .018, oakAlong); kit.box(x1 - .01, .025, z0 + .018, x1, .262, z1 - .018, P(0xa58d70, .7)); // niche floor low enough to step onto
   const bar = P(0xb9b9b6, .3, { metal: .8 }); kit.box(x0 - .024, .378, .36, x0 - .018, .391, .505, bar, TINY); for (const z of [.372, .492]) kit.box(x0 - .02, .38, z - .005, x0, .389, z + .005, bar, TINY);
   for (const [x, z, h, col, lid] of [[1.6, .36, .055, 0xe0dcd0, 0x2a2623], [1.63, .43, .06, 0xb07a34, 0x2a2623], [1.59, .5, .05, 0xd8d4c8, 0x7a2a26], [1.66, .53, .07, 0x3a3a38, 0xc8c4b8]]) { kit.cyl([x, .025, z], [x, .025 + h, z], .02, P(col, .3), undefined, 16); kit.cyl([x, .025 + h, z], [x, .037 + h, z], .0205, P(lid, .5), DECO, 16); }
@@ -151,7 +153,7 @@ const TOP = [[1.85, .645], [1.62, .597], [1.468, .586], [1.339, .595], [1.262, .
 function desk(t) {
   const { kit, c, P, oak, oakAlong, top, light } = t, steel = P(0xb8bcbf, .3, { metal: .8 });
   const curve = new THREE.CatmullRomCurve3(TOP.slice(0, 24).map(([x, z]) => new THREE.Vector3(x, 0, z)), false, 'centripetal').getPoints(90).map(p => [p.x, p.z]), outline = [...curve, [1.85, 2.24]];
-  c.prism(outline, .743, .768, top); const edge = P(0xd2bc98, .5), n = curve.length; // light edging tape, slightly proud
+  c.prism(outline, .743, .768, top); const edge = P(0xcfc0a8, .5), n = curve.length; // light edging tape, slightly proud
   for (let i = 0; i < n - 1; i++) { const [ax, az] = curve[i], [bx, bz] = curve[i + 1], l = Math.hypot(bx - ax, bz - az) || 1, ox = (bz - az) / l * -.0008, oz = (bx - ax) / l * .0008; kit.quad([bx - ox, .744, bz - oz], [ax - ox, .744, az - oz], [ax - ox, .767, az - oz], [bx - ox, .767, bz - oz], edge, TINY); kit.quad([ax + ox, .744, az + oz], [bx + ox, .744, bz + oz], [bx + ox, .767, bz + oz], [ax + ox, .767, az + oz], edge, TINY); }
   // Drawers on the left, posts carrying the top above an open shelf.
   kit.box(1.301, .03, .686, 1.8, .55, 1.078, oak); kit.box(1.284, .55, .68, 1.8, .567, 1.083, oakAlong); kit.box(1.33, 0, .72, 1.77, .03, 1.05, P(0x1a1614, .8)); kit.box(1.299, .06, .69, 1.3015, .545, 1.074, P(0x3a2f26, .9), TINY);
@@ -163,7 +165,7 @@ function desk(t) {
   kit.box(1.836, .4, 1.09, 1.85, .743, 2.24, oak); c.lathe([[0, 0], [.066, 0], [.072, .02], [.072, .16], [.06, .22], [.03, .27], [.022, .3], [.022, .34], [.026, .345], [.026, .37], [0, .37]], 1.05, .026, 1.99, P(0x141014, .25), undefined, 26); c.lathe([[.0728, .06], [.0728, .14]], 1.05, .026, 1.99, P(0x3f7a44, .5), TINY, 26);
   // Red strips under the front edge and behind the screens, and their light on what is near.
   light.led([[1.84, .738, .652], [1.62, .738, .606], [1.52, .738, .598]], { power: .9 }); light.led([[1.843, .779, .98], [1.843, .779, 2.12]], { power: 1.1 });
-  c.glow([1.29, .5685, .66], [.5, 0, 0], [0, 0, .44], 2); c.glow([1.283, .742, .63], [.55, 0, 0], [0, 0, .42], 2); c.glow([1.85, .7695, .92], [0, 0, 1.3], [-.17, 0, 0], 2, true); c.glow([1.282, .7, .66], [0, 0, .44], [0, -.3, 0], 1, true); c.glow([1.1, .003, .56], [.62, 0, 0], [0, 0, .62], 1);
+  c.glow([1.29, .5685, .66], [.5, 0, 0], [0, 0, .44], 4); c.glow([1.283, .742, .63], [.55, 0, 0], [0, 0, .42], 3); c.glow([1.85, .7695, .92], [0, 0, 1.3], [-.17, 0, 0], 3, true); c.glow([1.282, .7, .66], [0, 0, .44], [0, -.3, 0], 1, true); c.glow([1.8485, .775, .93], [0, 0, 1.25], [0, .16, 0], 3, true); c.glow([1.1, .003, .56], [.62, 0, 0], [0, 0, .62], 1);
   light.shade(1.17, .743, .6, 1.85, .768, 1.75); light.shade(1.3, 0, .69, 1.8, .55, 1.08); light.shade(.88, .743, 1.8, 1.85, .768, 2.24); c.ground(1.3, .69, 1.82, 1.08, .05); c.ground(.95, 1.25, 1.84, 2.23, .2); c.ground(.9, 1.82, 1.26, 2.24, .04);
 }
 
@@ -202,7 +204,7 @@ function deskTop({ kit, c, rnd, P }) {
   c.lathe([[0, .006], [.031, .006], [.034, 0], [.036, .03], [.0405, .092], [.0385, .092], [.034, .03], [0, .012]], 1.375, y, 1.93, P(0xd9dedd, .05, { opacity: .35 }), undefined, 24); c.lathe([[0, .012], [.033, .012], [.035, .034], [0, .034]], 1.375, y, 1.93, P(0x2a0f0c, .1), TINY, 22);
   kit.place({ x: 1.02, y, z: 1.97, ry: .17 }, () => { c.sheet(14, 14, (u, v) => { const a = u - .5, b = .5 - v, e = Math.max(Math.abs(a), Math.abs(b)) * 2; return [a * .25 * (1 + .06 * Math.sin(b * 17)), .003 + .007 * Math.abs(Math.sin(a * 21 + b * 9)) * e + e ** 6 * .016 * (1 + Math.sin(a * 13 - b * 19)), b * .28 * (1 + .05 * Math.sin(a * 23))]; }, P(0xdccbc4, .9), TINY); for (const [h, r, t, col] of [[.006, .043, .018, 0xb9742c], [.022, .045, .006, 0x5f8a3a], [.027, .043, .012, 0x5a2f1c], [.037, .042, .02, 0xc07f36]]) kit.place({ x: -.02, y: h, z: -.02, rz: .12 }, () => { const g = new THREE.SphereGeometry(1, 20, 8, 0, PI); g.scale(r, t * .55, r * 1.05); g.translate(0, t / 2, 0); c.put(g, P(col, .85), TINY); }); });
   // Lamp-style arm with a cap on it, held below the slope.
-  const metal = P(0x141416, .45), arm = (a, b) => { const d = b.map((v, i) => v - a[i]), l = Math.hypot(...d); for (const s of [-.009, .009]) kit.cyl([a[0], a[1], a[2] + s], [b[0], b[1], b[2] + s], .0045, metal, DECO, 8); for (let i = 1; i < 4; i++) { const p = a.map((v, k) => v + d[k] * i / 4); kit.cyl([p[0], p[1], p[2] - .01], [p[0], p[1], p[2] + .01], .0035, metal, TINY, 6); } return l; };
+  const metal = P(0x141416, .45), arm = (a, b) => { const d = b.map((v, i) => v - a[i]); for (const s of [-.009, .009]) kit.cyl([a[0], a[1], a[2] + s], [b[0], b[1], b[2] + s], .0045, metal, DECO, 8); for (let i = 1; i < 4; i++) { const p = a.map((v, k) => v + d[k] * i / 4); kit.cyl([p[0], p[1], p[2] - .01], [p[0], p[1], p[2] + .01], .0035, metal, TINY, 6); } };
   kit.block(1.826, .735, 1.874, .04, .05, .04, metal, 0, .004, DECO, 1); arm([1.826, .785, 1.874], [1.832, 1.12, 1.975]); arm([1.832, 1.12, 1.975], [1.83, 1.283, 1.646]); kit.cyl([1.815, 1.12, 1.975], [1.848, 1.12, 1.975], .014, metal, TINY, 14); kit.place({ x: 1.79, y: 1.205, z: 1.6, rz: .25 }, () => { c.lathe([[.068, 0], [.071, .012], [.066, .045], [.048, .073], [.02, .086], [0, .088]], 0, 0, 0, P(0x16244a, .6), DECO, 24); c.lathe([[.0685, .003], [.0718, .012]], 0, 0, 0, P(0xa02a30, .6), TINY, 24); c.extrude(Array.from({ length: 13 }, (_, i) => [Math.cos(i / 12 * PI) * .055, Math.sin(i / 12 * PI) * .06]), .006, P(0x182548, .6), TINY, { bend: (a, b, h) => [-.045 - b, h + .004 - b * b * 3, a] }); });
   // Socket block, and leads down the wall side.
   kit.block(1.81, y, .72, .05, .05, .12, P(0xd8d4cf, .5), 0, .006, undefined, 1); for (const z of [.69, .745]) kit.block(1.785, y + .01, z, .03, .03, .026, P(0x141414, .5), 0, .006, TINY, 1); c.tube([[1.77, .79, .69], [1.745, .775, .66], [1.8, .772, .635], [1.835, .74, .625], [1.835, .6, .62]], .0035, P(0x121212, .5)); c.tube([[1.77, .79, .745], [1.74, .772, .76], [1.8, .772, .98], [1.83, .775, 1.2], [1.8, .8, 1.42]], .0035, P(0x121212, .5));
@@ -210,6 +212,7 @@ function deskTop({ kit, c, rnd, P }) {
 
 /** The office chair, empty, turned to the desk (+x). */
 function chair({ kit, c, P, light }) {
+  kit.cast = false; // its sun shadow would draw a head and shoulders on the floor; light.shade() below leaves a soft one
   const x = 1.14, z = 1.45, mesh = P(0x1b1c1f, .9), frame = P(0x2a2c2f, .55), hard = P(0x202225, .5), hw = y => y < .2 ? .06 + .14 * Math.sin(y / .2 * PI / 2) : y < .4 ? .2 + (y - .2) * .13 : .226 - Math.max(0, y - .46) ** 2 * 12;
   // Back plate: outline with rows of slits, curved round the sitter and leaning back. Local x is world -z here.
   const right = Array.from({ length: 15 }, (_, i) => { const y = i / 14 * .52; return [hw(y), y]; }), outline = c.smooth([...right, ...right.slice().reverse().map(([a, b]) => [-a, b])], 72, 1), holes = [];
@@ -224,7 +227,7 @@ function chair({ kit, c, P, light }) {
   for (const s of [-1, 1]) { const az = z + s * .275; kit.block(1.14, .65, az, .25, .03, .08, mesh, 0, .013, undefined, 2); c.tube([[1.12, .44, z + s * .14], [1.13, .442, z + s * .24], [1.14, .49, az], [1.14, .655, az]], .014, frame, undefined, { seg: 20, sides: 8 }); }
   kit.cyl([x, .1, z], [x, .3, z], .027, hard, undefined, 18); kit.cyl([x, .3, z], [x, .44, z], .016, P(0x9a9c9e, .25, { metal: .8 }), undefined, 14); kit.cyl([x, .07, z], [x, .115, z], .045, hard, undefined, 22, .034);
   for (let i = 0; i < 5; i++) { const a = -1.95 + i * PI * .4, ca = Math.cos(a), sa = Math.sin(a), R = .29, ex = x + ca * R, ez = z + sa * R; kit.cyl([x + ca * .03, .092, z + sa * .03], [ex, .066, ez], .021, hard, undefined, 10, .014); for (const s of [-1, 1]) { const wx = ex - sa * s * .013, wz = ez + ca * s * .013; kit.cyl([wx, .026, wz], [wx - sa * s * .013, .026, wz + ca * s * .013], .026, P(0x141516, .5), undefined, 16); } kit.cyl([ex, .03, ez], [ex, .07, ez], .008, hard, DECO, 8); kit.block(ex, .036, ez, .03, .022, .02, hard, -a, .008, DECO, 1); }
-  light.shade(.94, .45, 1.22, 1.4, .52, 1.68); light.shade(.91, .4, 1.24, .95, .88, 1.64);
+  light.shade(.94, .45, 1.22, 1.4, .52, 1.68); light.shade(.91, .4, 1.24, .95, .88, 1.64); kit.cast = true; c.ground(.93, 1.24, 1.36, 1.66, .16);
 }
 
 function rug({ kit, c, rnd, P }) {
@@ -238,5 +241,5 @@ function rug({ kit, c, rnd, P }) {
 function cables({ c, P }) {
   const m = P(0x4aa3bd, .5), y = .0035;
   c.tube([[-.12, -2.2], [.1, -2.235], [.3, -2.22], [.378, -2.161], [.398, -2.039], [.445, -1.96], [.54, -1.922], [.63, -1.928], [.75, -1.935], [.97, -1.93], [1.075, -1.905], [1.17, -1.865], [1.25, -1.82], [1.334, -1.79], [1.441, -1.78], [1.506, -1.727], [1.501, -1.56], [1.513, -1.422], [1.581, -1.308], [1.673, -1.241], [1.756, -1.237], [1.838, -1.279], [1.868, -1.364], [1.841, -1.407], [1.77, -1.405], [1.724, -1.332], [1.738, -1.233], [1.787, -1.135], [1.834, -1.031], [1.84, -.902], [1.845, -.815]].map(([a, b], i) => [a, y + (i === 26 ? .005 : 0), b]), .003, m, TINY, { seg: 220 });
-  c.tube([[1.845, .004, -.815], [1.838, .1, -.79], [1.836, .22, -.77], [1.838, .4, -.745], [1.838, .56, -.765], [1.83, .68, -.735], [1.815, .76, -.66], [1.842, .765, -.5], [1.844, .765, 0], [1.844, .765, .5], [1.842, .8, .62], [1.83, .83, .71]], .003, m, TINY, { seg: 90 });
+  c.tube([[1.845, .004, -.815], [1.838, .1, -.79], [1.836, .22, -.77], [1.838, .4, -.745], [1.838, .56, -.765], [1.83, .66, -.735], [1.826, .73, -.67], [1.843, .74, -.6], [1.846, .68, -.5], [1.846, .66, 0], [1.846, .68, .5], [1.844, .77, .61], [1.83, .83, .71]], .003, m, TINY, { seg: 90 });
 }

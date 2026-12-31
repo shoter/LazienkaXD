@@ -1,15 +1,15 @@
 // Furniture on the television side: sofa bed, shelf unit with the ivy, television table, both cabinets and the red niche.
 // The sofa bed, the table and the shelves are slabs with room beneath them. Metres; see shell.js for the room.
 import * as THREE from 'three';
-import { DECO, SHELL } from '../../kit.js';
+import { DECO } from '../../kit.js';
 import { TINY } from './craft.js';
 import { plush, gamepad } from './toys.js';
 import * as art from './prints.js';
 
 const PI = Math.PI, deg = PI / 180, NONE = { solid: false };
 
-export function buildTvSide(kit, scene, room) {
-  const { craft: c, light } = room, rnd = () => kit.rnd(), P = (color, rough = .6, more) => kit.paint(color, { rough, ...more }), T = { kit, c, light, rnd, P, room };
+export function buildTvSide(kit, room) {
+  const { craft: c, light } = room, rnd = () => kit.rnd(), P = (color, rough = .6, more) => kit.paint(color, { rough, ...more }), T = { kit, c, light, rnd, P };
   sofa(T); cushions(T); shelfUnit(T); shirts(T); ivy(T); televisionTable(T); television(T); cabinet(T); cabinetTop(T); smallCabinet(T); smallCabinetTop(T); niche(T); power(T);
 }
 
@@ -19,32 +19,34 @@ const REAR = [[-.75, -1.02], [-.747, -1.09], [-.68, -1.093], [-.4, -1.093], [-.1
 const edgeX = z => { for (let i = 6; i < 15; i++) { const [x0, z0] = FRONT[i], [x1, z1] = FRONT[i + 1]; if (z <= z1) return x0 + (x1 - x0) * (z - z0) / (z1 - z0); } return .6; };
 
 function sofa({ kit, c, rnd, P, light }) {
-  const velvet = kit.std(0xb3ada3, .95, { map: kit.canvas(1024, 1024, art.plush(rnd), true), side: THREE.DoubleSide }), olive = kit.std(0x7f7748, .95, { map: kit.canvas(64, 64, art.ribs(rnd), true) }), ply = c.wood(0xcdb192, true), front = c.smooth(FRONT, 150), rear = c.smooth(REAR, 130), mix = (a, b, t) => a + (b - a) * Math.min(1, Math.max(0, t));
-  c.cover(front, .413, (x, z) => { const y = mix(.31, .235, (z - .5) / .15), end = mix(0, 1, (-1.0 - z) / .08), tip = Math.exp(-((x - .55) ** 2 + (z + 1.08) ** 2) / .006); return mix(y, .2, end) - tip * .055 + .006 * Math.sin(z * 11 + x * 7); }, velvet, NONE, { folds: (x, z) => .004 + .013 * Math.exp(-((x - .56) ** 2 + (z + 1.03) ** 2) / .02) });
-  c.cover(rear, .409, (x, z) => mix(.215 + .03 * Math.sin(x * 9), .235, z + .5), velvet, NONE);
+  const velvet = kit.std(0xb0aba4, .95, { map: kit.canvas(1024, 1024, art.plush(rnd), true), side: THREE.DoubleSide }), olive = kit.std(0x7f7748, .95, { map: kit.canvas(64, 64, art.ribs(rnd), true) }), ply = c.wood(0xcdb192, true), front = c.smooth(FRONT, 150), rear = c.smooth(REAR, 130), mix = (a, b, t) => a + (b - a) * Math.min(1, Math.max(0, t));
+  c.cover(front, .413, (x, z) => { const y = mix(.31, .235, (z - .5) / .15), end = mix(0, 1, (-1.0 - z) / .08), tip = Math.exp(-((x - .53) ** 2 + (z + 1.09) ** 2) / .0035) + .75 * Math.exp(-((x - .635) ** 2 + (z + .98) ** 2) / .002); return mix(y, .165 + .03 * Math.sin(x * 13 + 1), end) - tip * .075 + .006 * Math.sin(z * 11 + x * 7); }, velvet, NONE, { folds: (x, z) => .005 + .017 * Math.exp(-((x - .56) ** 2 + (z + 1.03) ** 2) / .02), flare: (x, z) => .034 * mix(0, 1, (-1.02 - z) / .06) + .02 * Math.exp(-((x - .6) ** 2 + (z + 1.04) ** 2) / .01) });
+  c.cover(rear, .409, (x, z) => mix(.2 + .035 * Math.sin(x * 9), .235, z + .5), velvet, NONE, { folds: (x, z) => .004 + .012 * Math.exp(-((x + .08) ** 2 + (z + 1.09) ** 2) / .012), flare: (x, z) => .02 * mix(0, 1, (-1.02 - z) / .06) });
   // Ribbed body under the blanket, with a wavy trim, in front of a closed core that soldiers and bullets meet.
   // The underside is unlit on purpose: daylight never reaches it, and pure black would look like a hole.
   const under = P(0x2e2a22, .9, { glow: true }), slat = P(0x453d30, .9, { glow: true }), body = c.inset(front, .022), wave = (x, z) => .258 + .012 * Math.sin(z * 4.2 + 1) + .004 * Math.sin(z * 13); c.band(body, 0, .163, .33, olive, NONE, [.05, .05]); c.tube(body.filter((_, i) => i % 3 === 0).map(([x, z], i, a) => { const n = Math.sign(x - .3); return [x + (x > .5 ? .003 : 0), wave(x, z), z]; }), .0085, P(0xbf957b, .8), TINY, { seg: 200, closed: true });
   c.prism(c.inset(front, .03), .163, .17, under, NONE); c.prism(c.inset(front, .02), .163, .405); c.prism(c.inset(rear, .006), .235, .405); c.prism(c.inset(rear, .02), .235, .25, under, NONE);
   for (let i = 0; i < 9; i++) kit.box(.03, .1575, -.93 + i * .17, .53, .1635, -.87 + i * .17, slat, NONE);
   // Plywood: a rail along the curved front, an arched board at each end, bent legs at the corners.
-  const zs = Array.from({ length: 25 }, (_, i) => -.98 + i * 1.5 / 24), rail = d => zs.map(z => [edgeX(z) - d, z]); c.prism([...rail(.042), ...rail(.064).reverse()], .126, .166, ply);
+  const zs = Array.from({ length: 25 }, (_, i) => -.98 + i * 1.5 / 24), rail = d => zs.map(z => [edgeX(z) - d, z]); c.prism([...rail(.09), ...rail(.112).reverse()], .126, .166, ply);
   const arch = [[-.045, .08], [-.03, .08], [0, .115], [.08, .148], [.18, .155], [.3, .15], [.4, .125], [.47, .088], [.6, .08], [.6, .166], [-.045, .166]]; kit.place({ z: -1.04 }, () => c.extrude(arch, .022, ply)); kit.place({ z: .62 }, () => c.extrude(arch.map(([x, y]) => [x + .02, y]), .022, ply));
   const chrome = P(0x6e675c, .28, { metal: .75 }); for (const [x, z, a] of [[.575, -1.0, -.9], [.615, .555, .9]]) { kit.block(x, .078, z, .07, .09, .07, ply, a, .006, undefined, 1); const u = Math.cos(a), v = Math.sin(a); c.tube([[x, .09, z], [x + u * .006, .062, z + v * .006], [x - u * .004, .035, z - v * .004], [x + u * .014, .006, z + v * .014]], .015, chrome, undefined, { seg: 14, sides: 10 }); kit.cyl([x + u * .014, 0, z + v * .014], [x + u * .014, .007, z + v * .014], .028, chrome, undefined, 18); }
   // Bedding box beneath the back half, on flat feet.
   const box = kit.std(0x8a8250, .95, { map: olive.map }); box.userData.uv = [.05, .05]; kit.box(-.52, .02, -1.0, .01, .24, .59, box); for (const x of [-.49, -.02]) for (const z of [-.96, .55]) kit.box(x - .025, 0, z - .025, x + .025, .022, z + .025, P(0x15140f, .8));
-  // Red strip: taped to the front rail, then loose on the floor round the end.
-  const strip = zs.filter(z => z > -.95 && z < .4).map(z => [edgeX(z) - .039, .141, z]).reverse(), loose = [[.55, .07, -1.055], [.45, .025, -1.06], [.33, .009, -1.05], [.16, .009, -1.09], [.07, .009, -1.1], [-.25, .009, -1.085], [-.5, .012, -1.06]], tape = P(0x2c74bd, .6);
+  // Red strip: taped to the front rail, which sits far enough back to be hidden from standing height, then loose on the floor round the end.
+  const strip = zs.filter(z => z > -.95 && z < .4).map(z => [edgeX(z) - .087, .141, z]).reverse(), loose = [[.5, .07, -.96], [.4, .02, -.93], [.25, .009, -.94], [.1, .009, -1.01], [0, .009, -1.09], [-.1, .009, -1.105], [-.2, .009, -1.06], [-.35, .009, -1.035], [-.5, .012, -1.05]], tape = P(0x2c74bd, .6);
   const run = new THREE.CatmullRomCurve3([...strip, ...loose].map(p => new THREE.Vector3(...p)), false, 'centripetal').getPoints(120).map(p => [p.x, p.y, p.z]); light.led(run, { power: .5 }); c.tube(run, .0035, P(0xe9e2dd, .6), TINY, { seg: 160 });
-  for (let i = 0; i < 15; i++) { const z = .36 - i * .088, h = .034 + (i * 7 % 5) * .009; kit.place({ x: edgeX(z) - .0385, y: .147, z, ry: PI / 2, rz: (i * 5 % 7 - 3) * .06 }, () => kit.box(-.012, -.018, -.001, .012, h - .02, .001, tape, TINY)); }
+  for (let i = 0; i < 15; i++) { const z = .36 - i * .088, h = .034 + (i * 7 % 5) * .009; kit.place({ x: edgeX(z) - .0865, y: .147, z, ry: PI / 2, rz: (i * 5 % 7 - 3) * .06 }, () => kit.box(-.012, -.018, -.001, .012, h - .02, .001, tape, TINY)); }
   for (let i = 0; i < 13; i++) { const [x, y, z] = run[60 + i * 4 + 6 | 0] || loose[3]; if (y < .03) kit.block(x, .0045, z, .022, .009, .02, tape, i * .7, .002, TINY, 1); } kit.block(-.53, 0, -1.065, .08, .03, .04, tape, .1, .01, DECO, 2);
   c.tube([[-.56, .02, -1.07], [-.63, .006, -1.09], [-.7, .06, -1.13], [-.73, .19, -1.16], [-.71, .29, -1.18], [-.715, .305, -1.18]], .0025, P(0x1b1a1b, .5), TINY, { seg: 40 }); kit.block(-.722, .292, -1.18, .035, .035, .035, P(0xe9e6e0, .4), 0, .006, TINY, 1);
-  light.shade(-.75, .163, -1.09, .66, .41, .7); c.ground(-.52, -1.0, .0, .59, .04); c.ground(-.75, -1.06, .6, .66, .2);
+  light.shade(-.75, .163, -1.09, .66, .41, .7); c.ground(-.52, -1.0, .0, .59, .04); c.ground(-.75, -1.06, .6, .66, .2); c.ground(-.05, -1.02, .7, .62, .1);
 }
 
 function cushions({ kit, c, rnd, P }) {
   const cloth = (w, h, f) => c.print('cloth', w, h, f(rnd));
-  kit.place({ x: -.432, y: .512, z: -.705, ry: 7 * deg, rz: -11 * deg }, () => { c.cushion(.635, .62, .15, cloth(768, 700, art.floral), P(0xc79a9d, .95), undefined, { n: 20, plump: .55, bend: (x, z) => .55 * Math.max(0, .06 - x) ** 2 + .022 * Math.cos(x * 5 + z * 2) + .012 * Math.sin(z * 11 + x * 6) + .008 * Math.sin(x * 17 - z * 7) - .06 * Math.max(0, x - .2) }); });
+  kit.place({ x: -.435, y: .527, z: -.7, ry: 6 * deg, rz: -14 * deg }, () => { const print = cloth(768, 700, art.floral), slope = Math.tan(14 * deg); // soft and heavy: the underside sags onto the blanket, the far edge stands against the wall
+    const bend = (x, z) => .75 * Math.max(0, .02 - x) ** 2 + .016 * Math.cos(x * 5 + z * 2) + .01 * Math.sin(z * 11 + x * 6) + .007 * Math.sin(x * 17 - z * 7) - .05 * Math.max(0, x - .2) - .22 * Math.max(0, Math.abs(z) - .2) ** 1.6; c.cushion(.635, .62, .19, print, P(0x20263c, .95), undefined, { n: 22, plump: .42, bend });
+    c.sheet(40, 1, (u, v) => { const a = u * PI * 2, q = Math.max(Math.abs(Math.cos(a)), Math.abs(Math.sin(a))) ** .75, x = Math.cos(a) / q * .285, z = -Math.sin(a) / q * .285, y = bend(x, z) + .012; return v ? [x, y, z] : [x * .93, Math.min(y, -.113 + slope * x + .01), z * .93]; }, print, DECO); });
   kit.place({ x: -.405, y: .472, z: -.052, ry: 4 * deg, rz: -8 * deg }, () => kit.place({ ry: -PI / 2 }, () => c.cushion(.66, .4, .12, cloth(640, 400, art.brushed), P(0xdccf86, .95), undefined, { plump: .6 })));
   kit.place({ x: -.612, y: .6, z: -.035, ry: 2 * deg, rz: -55 * deg }, () => { c.cushion(.42, .42, .12, cloth(420, 420, art.tapestry), P(0xb9b39c, .95), undefined, { plump: .5 }); const q = [], fr = P(0xd6d2bf, .95); for (let i = 0; i < 44; i++) for (const s of [-1, 1]) { const a = -.205 + i * .0095; q.push([a, s * .205, s, 0], [s * .2, a, 0, s]); } for (const [x, z, s, k] of q) kit.box(Math.min(x, x + k * .014) - .001, -.0015, Math.min(z, z + s * .014) - .001, Math.max(x, x + k * .014) + .001, .0015, Math.max(z, z + s * .014) + .001, fr, TINY); });
   // Black throw: a loose heap against the wall, running out into a corner on the blanket.
@@ -74,11 +76,11 @@ function shelfUnit({ kit, c, rnd, P, light }) {
 
 /** Two striped shirts hanging from the front edge of the shelf unit. Plain stripes, nothing written on them. */
 function shirts({ kit, c, P }) {
-  const blue = c.print('cloth', 512, 420, art.shirt('#ddd9dc', '#1c3f94', 5, .15)), red = c.print('cloth', 640, 480, art.shirt('#ddd9dc', '#a81f2c', 6, .3)), cuff = c.print('cloth', 256, 220, (g, w, h) => { g.fillStyle = '#b01f2c'; g.fillRect(-8, -8, w + 16, h + 16); g.fillStyle = '#e2dee0'; g.fillRect(-8, h * .86, w + 16, h * .2); }), pale = c.print('cloth', 256, 220, (g, w, h) => { g.fillStyle = '#ddd9dc'; g.fillRect(-8, -8, w + 16, h + 16); g.fillStyle = '#1c3f94'; g.fillRect(-8, h * .84, w + 16, h * .1); });
+  const blue = c.print('cloth', 512, 420, art.jersey('#e2dfe1', '#1c4296', [[.05, .14, .48], [.2, .275, .6], [.33, .39, .72]])), red = c.print('cloth', 640, 480, art.jersey('#e2dfe1', '#96333b', [[.11, .185, 0], [.27, .36, 0], [.72, .8, 0]], .06)), cuff = c.print('cloth', 256, 220, (g, w, h) => { g.fillStyle = '#a02a35'; g.fillRect(-8, -8, w + 16, h + 16); g.fillStyle = '#e2dee0'; g.fillRect(-8, -8, w + 16, h * .22); g.fillStyle = '#e2dee0'; g.fillRect(-8, h * .86, w + 16, h * .2); }), pale = c.print('cloth', 256, 220, (g, w, h) => { g.fillStyle = '#ddd9dc'; g.fillRect(-8, -8, w + 16, h + 16); g.fillStyle = '#1c3f94'; g.fillRect(-8, h * .84, w + 16, h * .1); });
   /** Closed tube of cloth from the edge down to hem(a); a runs round it, 0 to 1. */
   const hang = (print, cx, cz, w, d, y1, hem, k, seed, taper = .75) => c.sheet(56, 18, (u, v) => { const a = u * PI * 2, t = 1 - v, sx = -Math.cos(a), sz = Math.sin(a), wide = w / 2 * (taper + (1 - taper) * Math.min(1, t * 2.4)), f = Math.sin(a * k + seed + t * 1.5) * .013 * Math.min(1, t * 2) + Math.sin(a * 3 + seed) * .008 * t, y = y1 - (y1 - hem(sx)) * t; return [cx + sx * (wide + f * .4), y, cz + Math.sign(sz) * Math.abs(sz) ** .8 * d / 2 * Math.min(1, .35 + t * 1.6) + f]; }, print, DECO);
-  hang(blue, -1.02, .895, .28, .06, 1.87, x => 1.245 - x * .105, 7, 0); hang(red, -.862, .9, .31, .07, 1.875, x => 1.08 + .02 * Math.sin(x * 4), 8, 2);
-  hang(cuff, -.685, .875, .09, .1, 1.8, x => 1.4 + x * .04, 3, 1, .55); hang(pale, -1.14, .885, .09, .08, 1.8, () => 1.52, 3, 3, .6); for (const [x, z, col] of [[-1.02, .85, 0x1c3f94], [-.83, .855, 0xb01f2c]]) kit.block(x, 1.866, z, .2, .014, .1, P(col, .9), 0, .006, TINY, 1);
+  hang(blue, -1.02, .895, .28, .06, 1.87, x => 1.245 - x * .105, 7, 0); hang(red, -.868, .895, .29, .06, 1.875, x => 1.08 + .02 * Math.sin(x * 4), 8, 2);
+  hang(cuff, -.7, .87, .055, .09, 1.8, x => 1.4 + x * .04, 3, 1, .5); hang(pale, -1.14, .885, .09, .08, 1.8, () => 1.52, 3, 3, .6); for (const [x, z, col] of [[-1.02, .85, 0x1c3f94], [-.83, .855, 0xb01f2c]]) kit.block(x, 1.866, z, .2, .014, .1, P(col, .9), 0, .006, TINY, 1);
 }
 
 /** Cloth ivy over the pale side panel. */
@@ -86,7 +88,7 @@ function ivy({ kit, c, rnd, P }) {
   const leaves = [['#2c5220', '#4f7f34', '#8fae6a'], ['#3f7029', '#6b9a44', '#a9c47e'], ['#264a1e', '#3f6d2c', '#7d9c5c']].map(a => c.print('cloth', 150, 150, art.ivy(...a))), stem = P(0x4c6b35, .8), n = 11;
   for (let i = 0; i < n; i++) {
     const z0 = .5 + i * .0315, low = [.93, .82, .72, .62, .6, .66, .78, .7, .84, .76, .92][i], pts = [], ph = rnd() * 6, l = 1.875 - low; for (let k = 0; k <= 12; k++) { const t = k / 12; pts.push([-.722 + .008 * Math.sin(t * 9 + ph) + .006, 1.875 - l * t, z0 + .018 * Math.sin(t * 7 + ph) + .01 * Math.sin(t * 17 + ph * 2)]); } pts[0] = [-.76, 1.874, z0]; c.tube(pts, .0016, stem, TINY, { seg: 40, sides: 4 });
-    const m = Math.round(l * 21); for (let k = 0; k < m; k++) { const t = (k + rnd() * .8) / m, j = Math.min(11, Math.floor(t * 12)), f = t * 12 - j, a = pts[j], b = pts[j + 1], s = .04 + rnd() * .024, p = a.map((q, i) => q + (b[i] - q) * f); kit.place({ x: Math.max(-.724, p[0]) + .006 + rnd() * .032, y: p[1], z: p[2] + (rnd() - .5) * .035, ry: PI / 2 + (rnd() - .5) * 1.1, rx: -.25 - rnd() * .5, rz: PI + (rnd() - .5) * 1.5 }, () => c.sheet(2, 2, (u, v) => [(u - .5) * s, v * s, -Math.abs(u - .5) * s * .35 - (v - .3) ** 2 * s * .4], leaves[rnd() * 3 | 0], DECO)); }
+    const m = Math.round(l * 17); for (let k = 0; k < m; k++) { const t = (k + rnd() * .8) / m, j = Math.min(11, Math.floor(t * 12)), f = t * 12 - j, a = pts[j], b = pts[j + 1], s = .034 + rnd() * .022, p = a.map((q, i) => q + (b[i] - q) * f); kit.place({ x: Math.max(-.724, p[0]) + .006 + rnd() * .032, y: p[1], z: Math.min(.8, Math.max(.515, p[2] + (rnd() - .5) * .04)), ry: PI / 2 + (rnd() - .5) * 1.1, rx: -.25 - rnd() * .5, rz: PI + (rnd() - .5) * 1.5 }, () => c.sheet(2, 2, (u, v) => [(u - .5) * s, v * s, -Math.abs(u - .5) * s * .35 - (v - .3) ** 2 * s * .4], leaves[rnd() * 3 | 0], DECO)); }
   }
 }
 
@@ -107,16 +109,16 @@ function televisionTable({ kit, c, rnd, P, light }) {
 }
 
 function television({ kit, c, P }) {
-  const black = P(0x101013, .3), steel = P(0xb0aaa2, .3, { metal: .7 }), rim = P(0x55504b, .35, { metal: .5 }), x = -.527, y0 = .63, y1 = 1.17, z = 1.94;
+  const black = P(0x101013, .3), steel = P(0xd2cec8, .25, { metal: .45 }), rim = P(0x55504b, .35, { metal: .5 }), x = -.527, y0 = .63, y1 = 1.17, z = 1.94;
   kit.block(x, y0, z + .006, .966, y1 - y0, .018, rim, 0, .003, undefined, 1); kit.block(x, y0 + .13, z + .035, .62, .3, .042, P(0x17171a, .6), 0, .012, undefined, 1); kit.blocker(-1.01, y0, z - .006, -.044, y1, z + .02);
   const glass = kit.std(0x08080b, .07, { metalness: .1 }); kit.quad([x + .477, y0 + .014, z - .0036], [x - .477, y0 + .014, z - .0036], [x - .477, y1 - .007, z - .0036], [x + .477, y1 - .007, z - .0036], glass, TINY); kit.block(x, y0 + .003, z - .004, .95, .008, .002, black, 0, .0005, TINY, 1);
-  kit.block(-.52, .585, 1.985, .065, .09, .03, steel, 0, .004, DECO, 1); for (const [a, b] of [[-.233, 1.837], [-.777, 1.851], [-.27, 2.1], [-.79, 2.12]]) { const dx = a + .52, dz = b - 1.985, l = Math.hypot(dx, dz), nx = -dz / l * .0125, nz = dx / l * .0125, Q = (x, z, y) => [[x + nx, y, z + nz], [x - nx, y, z - nz]]; const [p, q] = Q(-.52, 1.985, .6), [r, s] = Q(a, b, .583), order = t => [t[0], t[1], t[2], t[3]]; const top = order([p, r, s, q]); kit.hexa(top, top.map(([x, y, z], i) => [x, i === 1 || i === 2 ? .575 : .588, z]), steel, DECO); }
+  kit.block(-.52, .585, 1.985, .065, .09, .03, steel, 0, .004, DECO, 1); for (const [a, b] of [[-.233, 1.837], [-.777, 1.851], [-.27, 2.1], [-.79, 2.12]]) { const dx = a + .52, dz = b - 1.985, l = Math.hypot(dx, dz), nx = -dz / l * .0125, nz = dx / l * .0125, Q = (x, z, y) => [[x + nx, y, z + nz], [x - nx, y, z - nz]]; const [p, q] = Q(-.52, 1.985, .6), [r, s] = Q(a, b, .583), top = [p, r, s, q]; kit.hexa(top, top.map(([x, y, z], i) => [x, i === 1 || i === 2 ? .575 : .588, z]), steel, DECO); }
   kit.block(-.545, 1.166, 1.95, .19, .034, .05, P(0x1a1819, .4), 0, .008, DECO, 1); kit.cyl([-.51, 1.184, 1.926], [-.51, 1.184, 1.9235], .009, P(0x050507, .1), TINY, 14); kit.cyl([-.58, 1.184, 1.926], [-.58, 1.184, 1.9235], .007, P(0x2a1c20, .2), TINY, 14);
 }
 
 // ---------------------------------------------------------------- cabinets
 function cabinet({ kit, c, P, light }) {
-  const up = c.wood(0xdcc29c), along = c.wood(0xd8be98, true), lid = c.wood(0xc09c74, true), gap = P(0x3a2c20, .9), f = 1.95, bronze = P(0x5f554b, .38, { metal: .6 });
+  const up = c.wood(0xd9c9ae), along = c.wood(0xd5c4a8, true), lid = c.wood(0xbda68a, true), gap = P(0x3a2c20, .9), f = 1.95, bronze = P(0x5f554b, .38, { metal: .6 });
   kit.box(-.03, 0, f + .017, .85, .765, 2.25, up); kit.box(-.035, .765, 1.945, .855, .785, 2.25, lid); kit.box(-.026, .021, f + .0155, .846, .764, f + .0175, gap, TINY); kit.box(-.03, 0, f, .85, .02, f + .02, along);
   for (const [a, b, d, e, m] of [[.5645, .023, .848, .763, up], [-.028, .5825, .5605, .763, along], [.269, .023, .5605, .5785, up], [-.028, .023, .265, .5785, up]]) kit.block((a + d) / 2, b, f + .0085, d - a, e - b, .017, m, 0, .0015, undefined, 1);
   for (const [x, y] of [[.7085, .75], [.259, .74], [.404, .553], [.1185, .551]]) { const p = Array.from({ length: 13 }, (_, i) => { const t = i / 12, s = Math.sin(t * PI); return [x + (t - .5) * .152, y - .009 * s, f - .002 - .021 * Math.min(1, s * 1.8)]; }); for (const d of [-.0035, 0, .0035]) c.tube(p.map(q => [q[0], q[1] + d, q[2]]), .0036, bronze, TINY, { seg: 22 }); for (const s of [-1, 1]) kit.block(x + s * .074, y - .009, f - .004, .014, .016, .01, bronze, 0, .002, TINY, 1); }
@@ -134,7 +136,7 @@ function cabinetTop({ kit, c, P }) {
 }
 
 function smallCabinet({ kit, c, P, light }) {
-  const m = c.wood(0xd8c7a4), x0 = -1.84, x1 = -1.57, z0 = 1.411, z1 = 2.02, groove = P(0x9c8a66, .8), dark = P(0x4b3b2d, .9);
+  const m = c.wood(0xdccfb4), x0 = -1.84, x1 = -1.57, z0 = 1.411, z1 = 2.02, groove = P(0x9c8a66, .8), dark = P(0x4b3b2d, .9);
   kit.box(x0, 0, z0 + .004, x1, .697, z1 - .004, m); kit.box(x0, .697, z0, -1.543, .715, z1, c.wood(0xa86642)); kit.box(-1.5435, .698, z0 + .001, -1.5425, .714, z1 - .001, P(0xd9bf98, .6), TINY); kit.box(x1 - .001, .02, z0 + .01, x1 + .0005, .695, z1 - .01, dark, TINY);
   for (const [a, b] of [[1.418, 1.703], [1.707, 2.014]]) { kit.block(-1.5625, .02, (a + b) / 2, .015, .673, b - a, m, 0, .0015, undefined, 1); const g = a + (b - a) * .5; kit.box(-1.5552, .024, g - .0012, -1.5546, .69, g + .0012, groove, TINY); }
   light.shade(x0, 0, z0, -1.553, .715, z1); c.ground(x0, z0, -1.555, z1, .05);
@@ -156,9 +158,9 @@ function smallCabinetTop({ kit, c, rnd, P }) {
 function niche({ kit, c, rnd, P, light }) {
   // Foam axe leaning in the gap beside the cabinet.
   const a = [-1.765, .02, 1.312], b = [-1.812, 1.09, 1.425], d = b.map((v, i) => v - a[i]), at = t => a.map((v, i) => v + d[i] * t), wood = P(0xa8713a, .75), tape = P(0x2c2b2d, .8); kit.cyl(a, b, .0145, wood, undefined, 14); for (const [t0, t1] of [[0, .03], [.17, .21], [.42, .47], [.68, .73], [.9, .94]]) kit.cyl(at(t0), at(t1), .0162, tape, TINY, 14); c.tube(Array.from({ length: 90 }, (_, i) => { const t = .03 + i / 89 * .86, p = at(t), q = i * .62; return [p[0] + Math.cos(q) * .0152, p[1], p[2] + Math.sin(q) * .0152]; }), .0016, tape, TINY, { seg: 360, sides: 4 });
-  kit.place({ x: -1.812, y: 1.0, z: 1.405, ry: PI / 2, rx: -.02 }, () => c.extrude([[-.062, -.045], [-.05, .035], [.02, .03], [.048, .075], [.075, .125], [.098, .06], [.108, -.02], [.1, -.075], [.05, -.04], [.0, -.035]], .024, P(0x8c8a85, .8), undefined, { bevel: .007 }));
+  kit.place({ x: -1.812, y: 1.0, z: 1.405, ry: PI / 2, rx: -.02 }, () => c.extrude([[-.05, -.045], [-.045, .038], [.03, .035], [.062, .075], [.085, .135], [.108, .085], [.122, .02], [.125, -.05], [.118, -.12], [.07, -.075], [.0, -.04]], .024, P(0x5d564d, .9), undefined, { bevel: .007 }));
   // Plain visor helmet hanging from it.
-  kit.place({ x: -1.752, y: .79, z: 1.362, ry: PI / 2 - .1, k: .93 }, () => { const g = P(0x1a181d, .16); c.lathe([[.1, 0], [.09, .035], [.079, .08], [.074, .13], [.066, .165], [.046, .195], [.02, .21], [0, .214]], 0, 0, 0, g, undefined, 28); c.extrude([[-.05, .02], [.05, .02], [.064, .1], [.055, .125], [-.055, .125], [-.064, .1]], .02, P(0x26242a, .1), TINY, { bevel: .006, bend: (x, y, h) => [x, y, h + .078 - x * x * 7] }); for (let i = 0; i < 5; i++) kit.block(-.024 + i * .012, .034, .0835, .005, .034, .012, P(0x08080a, .5), 0, .001, TINY, 1); c.tube([[0, .216, .0], [0, .199, .045], [0, .15, .0725], [0, .125, .078]], .006, g, TINY); });
+  kit.place({ x: -1.752, y: .815, z: 1.362, ry: PI / 2 - .1, k: .93 }, () => { const g = P(0x1a181d, .16); c.lathe([[.1, 0], [.09, .035], [.079, .08], [.074, .13], [.066, .165], [.046, .195], [.02, .21], [0, .214]], 0, 0, 0, g, undefined, 28); c.extrude([[-.055, .07], [.055, .07], [.058, .085], [.055, .125], [-.055, .125], [-.058, .085]], .012, P(0x34323a, .08), TINY, { bevel: .005, bend: (x, y, h) => [x, y, h + .074 - x * x * 7] }); });
   c.tube([[-1.79, 1.06, 1.33], [-1.755, .99, 1.33], [-1.75, .93, 1.345]], .006, P(0x141416, .9), DECO); c.tube([[-1.79, 1.07, 1.42], [-1.755, 1.0, 1.42], [-1.75, .94, 1.4]], .006, P(0x141416, .9), DECO);
   // Toy sword on two wall brackets.
   const grip = P(0x241e1f, .8), redP = P(0xa01a1e, .25), silver = P(0xb9b4b0, .3, { metal: .75 }), sx = -1.6, S0 = [sx, .631, 1.255], S1 = [sx, .579, .515], on = z => [sx, .631 - (1.255 - z) / .74 * .052, z]; kit.cyl(S0, on(1.075), .0135, grip, undefined, 14); kit.cyl(on(1.075), S1, .012, redP, undefined, 14); kit.cyl(on(1.078), on(1.066), .026, redP, DECO, 20); kit.cyl(on(1.258), on(1.248), .0148, P(0x141214, .4), TINY, 14); for (let i = 0; i < 6; i++) kit.place({ x: sx + .0125, y: on(1.235 - i * .027)[1], z: 1.235 - i * .027, ry: PI / 2, rz: PI / 4 }, () => kit.box(-.0055, -.0055, 0, .0055, .0055, .0016, redP, TINY)); for (const z of [.977, .853]) { const y = on(z)[1]; kit.cyl([-1.64, y - .035, z], [-1.622, y - .035, z], .02, silver, DECO, 16); kit.cyl([-1.63, y - .035, z], [-1.6, y - .035, z], .006, silver, DECO, 8); kit.cyl([-1.602, y - .04, z], [-1.602, y - .01, z], .008, silver, DECO, 10); }

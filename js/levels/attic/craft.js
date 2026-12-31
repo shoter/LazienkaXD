@@ -90,12 +90,12 @@ export class Craft {
     const s = Math.sign(area); return p.map((_, i) => { const a = p[(i + n - 1) % n], b = p[(i + 1) % n], l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1; return [(b[1] - a[1]) / l * s, -(b[0] - a[0]) / l * s]; });
   }
   inset(p, d) { const n = this.normals(p); return p.map((q, i) => [q[0] - n[i][0] * d, q[1] - n[i][1] * d]); }
-  /** Blanket pulled over a flat shape: hem(x, z) is where it ends, r the rounding at the top, folds (number or function of x, z) how much the sides wave. */
-  cover(outline, y, hem, mat, o, { r = .04, folds = .004, ripple = .002, tile = 1.4 } = {}) {
+  /** Blanket pulled over a flat shape: hem(x, z) is where it ends, r the rounding at the top, folds (number or function of x, z) how much the sides wave, flare(x, z) how far the hem stands out. */
+  cover(outline, y, hem, mat, o, { r = .04, folds = .004, flare = () => 0, ripple = .002, tile = 1.4 } = {}) {
     const n = outline.length, N = this.normals(outline), F = typeof folds === 'function' ? folds : () => folds, rows = [], c = outline.reduce((s, p) => [s[0] + p[0] / n, s[1] + p[1] / n], [0, 0]);
     const wave = (x, z) => ripple * (Math.sin(x * 23 + z * 9) + Math.sin(z * 31 - x * 13 + 1) * .7 + Math.sin(x * 57 + z * 41) * .35);
     const row = f => rows.push(outline.map((p, i) => f(p, N[i], i)));
-    for (let k = 0; k <= 5; k++) row((p, m, i) => { const a = hem(...p), v = k / 5, f = F(...p) * (1 - v) * (Math.sin(i * .9) + Math.sin(i * .37 + 2) * 1.4); return [p[0] + m[0] * f, a + (y - r - a) * v, p[1] + m[1] * f, (y - r - a) * (1 - v) + r]; });
+    for (let k = 0; k <= 5; k++) row((p, m, i) => { const a = hem(...p), v = k / 5, f = F(...p) * (1 - v) * (Math.sin(i * .9) + Math.sin(i * .37 + 2) * 1.4) + flare(...p) * (1 - v) ** 1.5; return [p[0] + m[0] * f, a + (y - r - a) * v, p[1] + m[1] * f, (y - r - a) * (1 - v) + r]; });
     for (let k = 1; k <= 5; k++) { const a = k / 5 * Math.PI / 2; row((p, m) => { const d = r * (1 - Math.cos(a)); const x = p[0] - m[0] * d, z = p[1] - m[1] * d; return [x, y - r + r * Math.sin(a) + wave(x, z) * (k / 5), z, r - d]; }); }
     const inner = rows[rows.length - 1].map(q => [q[0], q[2]]); for (let k = 1; k <= 14; k++) { const t = k / 14; rows.push(inner.map(q => { const x = q[0] + (c[0] - q[0]) * t, z = q[1] + (c[1] - q[1]) * t; return [x, y + wave(x, z), z, 0]; })); }
     const pos = [], uv = [], ix = []; for (const q of rows) for (let i = 0; i < n; i++) { const [x, h, z, side] = q[i]; pos.push(x, h, z); uv.push((x + N[i][0] * side) / tile, (z + N[i][1] * side) / tile); }
@@ -113,7 +113,7 @@ export class Craft {
   /** Cushion lying flat, middle at the origin: w along x, l along z. bend(x, z) lifts it. */
   cushion(w, l, t, top, under, o, { bend = () => 0, n = 16, plump = .5 } = {}) {
     for (const s of [1, -1]) this.sheet(n, n, (u, v) => {
-      const a = (s > 0 ? u : 1 - u) * 2 - 1, b = 1 - v * 2, q = (1 - Math.abs(a) ** 3.2) * (1 - Math.abs(b) ** 3.2), pull = 1 - .05 * (1 - Math.abs(a) ** 4) * Math.abs(b) - .0 * Math.abs(a), draw = 1 - .05 * (1 - Math.abs(b) ** 4) * Math.abs(a);
+      const a = (s > 0 ? u : 1 - u) * 2 - 1, b = 1 - v * 2, q = (1 - Math.abs(a) ** 3.2) * (1 - Math.abs(b) ** 3.2), pull = 1 - .05 * (1 - Math.abs(a) ** 4) * Math.abs(b), draw = 1 - .05 * (1 - Math.abs(b) ** 4) * Math.abs(a);
       const x = a * w / 2 * draw, z = b * l / 2 * pull; return [x, s * (.006 + (t / 2 - .006) * Math.max(0, q) ** plump) + bend(x, z), z];
     }, s > 0 ? top : under, o);
   }

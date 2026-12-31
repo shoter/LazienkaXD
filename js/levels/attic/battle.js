@@ -30,7 +30,7 @@ export const LAYOUT = {
 
 export function buildBattle(kit, scene, { craft: c }) {
   const P = (color, rough = .6, more) => kit.paint(color, { rough, ...more }), T = { kit, c, P, rnd: () => kit.rnd(), card: kit.cardboard() };
-  waysUp(T); cover(T); return { rover: vacuum(kit, scene, P) };
+  waysUp(T); cover(T); return { rover: vacuum(kit, scene) };
 }
 
 // ---------------------------------------------------------------- ways up

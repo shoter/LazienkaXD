@@ -15,7 +15,7 @@ export function buildStage(level, environment) {
   scene.environment = environment; scene.environmentIntensity = L.environment;
   scene.add(new THREE.HemisphereLight(L.hemi.sky, L.hemi.ground, L.hemi.intensity));
   const sun = new THREE.DirectionalLight(L.sun.color, L.sun.intensity), sunDir = new THREE.Vector3(...L.sun.dir).normalize(); sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048);
-  Object.assign(sun.shadow.camera, { near: 1, far: 130 }); sun.shadow.bias = -.0006; sun.shadow.normalBias = .09; scene.add(sun, sun.target);
+  Object.assign(sun.shadow.camera, { near: 1, far: 130 }); sun.shadow.bias = -.0006; sun.shadow.normalBias = .09; sun.shadow.intensity = L.sun.shadow ?? 1; scene.add(sun, sun.target);
   for (const l of L.lamps || []) { const p = new THREE.PointLight(l.color, l.intensity, l.range * S, l.decay ?? 1.7); p.position.set(l.x * S, l.y * S, l.z * S); scene.add(p); }
   const live = level.build(kit, scene) || {}; kit.finish();
   const puddles = kit.puddles(level.puddles), hazards = (level.hazards || []).map(h => ({ slow: 1, dps: 0, ...h, x: h.x * S, y: (h.y || 0) * S, z: h.z * S, r: h.r * S }));

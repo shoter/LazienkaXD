@@ -8,9 +8,10 @@ const weave = (g, w, h, rnd, n = 5000, a = .12) => { for (let i = 0; i < n; i++)
 
 /** Soft plush with brushed patches, for a repeating texture. */
 export const plush = rnd => (g, w, h) => {
-  g.fillStyle = '#e9e8e4'; g.fillRect(0, 0, w, h); g.filter = 'blur(16px)';
-  for (let i = 0; i < 190; i++) { const x = rnd() * w, y = rnd() * h, r = 14 + rnd() * 60, a = rnd() * 3, dark = rnd() > .45; g.fillStyle = dark ? `rgba(96,90,78,${.03 + rnd() * .08})` : `rgba(255,255,250,${.05 + rnd() * .12})`; for (const ox of [-w, 0, w]) for (const oy of [-h, 0, h]) { g.beginPath(); g.ellipse(x + ox, y + oy, r, r * .55, a, 0, TAU); g.fill(); } }
-  g.filter = 'none'; for (let i = 0; i < 60000; i++) { g.fillStyle = `rgba(${rnd() > .5 ? '255,255,255' : '60,55,45'},${rnd() * .1})`; g.fillRect(rnd() * w, rnd() * h, 1.4, 2.4); }
+  g.fillStyle = '#dededd'; g.fillRect(0, 0, w, h); const tile = fn => { for (const ox of [-w, 0, w]) for (const oy of [-h, 0, h]) fn(ox, oy); };
+  // Where a hand went over the pile it shines or turns dull, in short strokes that mostly run one way.
+  g.filter = 'blur(7px)'; for (let i = 0; i < 300; i++) { const x = rnd() * w, y = rnd() * h, r = 12 + rnd() * 46, a = 1.35 + (rnd() - .5) * 1.5, dark = rnd() > .5; g.fillStyle = dark ? `rgba(104,101,97,${.03 + rnd() * .08})` : `rgba(255,255,255,${.12 + rnd() * .3})`; tile((ox, oy) => { g.beginPath(); g.ellipse(x + ox, y + oy, r, r * .3, a, 0, TAU); g.fill(); }); }
+  g.filter = 'none'; for (let i = 0; i < 60000; i++) { g.fillStyle = `rgba(${rnd() > .5 ? '255,255,255' : '64,60,56'},${rnd() * .09})`; g.fillRect(rnd() * w, rnd() * h, 1.4, 2.6); }
 };
 /** Ribbed upholstery, ribs running sideways. */
 export const ribs = rnd => (g, w, h) => { g.fillStyle = '#d8d8d8'; g.fillRect(0, 0, w, h); for (let y = 0; y < h; y += 8) { g.fillStyle = 'rgba(0,0,0,.34)'; g.fillRect(0, y, w, 3); g.fillStyle = 'rgba(255,255,255,.2)'; g.fillRect(0, y + 4, w, 2); } for (let x = 0; x < w; x += 4) { g.fillStyle = `rgba(0,0,0,${.05 + rnd() * .13})`; g.fillRect(x, 0, 2, h); } };
@@ -38,11 +39,14 @@ export const tapestry = rnd => (g, w, h) => {
   for (let i = -7; i <= 7; i++) for (let j = -13; j <= 13; j++) { const x = i * w * .064, y = j * h * .036, c = cols[(Math.abs(i) * 2 + (j & 1)) % cols.length]; poly(g, [[x, y - 9], [x + 13, y], [x, y + 9], [x - 13, y]], c); disc(g, x, y, 3, '#d9c9a0'); }
   g.restore(); weave(g, w, h, rnd, 30000, .16);
 };
-/** Yellow and pale green stripes with loose brush marks. */
+/** Yellow, pale green and grey-blue washes with loose brush marks. */
 export const brushed = rnd => (g, w, h) => {
-  for (const [a, b, c] of [[0, .2, '#e6bd58'], [.2, .4, '#d3e0ac'], [.4, .6, '#a9bcae'], [.6, .8, '#cfdcae'], [.8, 1, '#e8c264']]) { g.fillStyle = c; g.fillRect(a * w - 8, -8, (b - a) * w + 16, h + 16); }
-  for (const a of [0, .8]) for (let i = 0; i < 7; i++) { g.fillStyle = i % 2 ? 'rgba(255,244,190,.8)' : 'rgba(214,150,40,.5)'; g.fillRect((a + i * .029) * w, -8, w * .014, h + 16); }
-  g.lineCap = 'round'; g.strokeStyle = '#3a3a2e'; for (const x of [.3, .66, .78, .92]) for (let k = 0; k < 4; k++) { const a = w * (x + (rnd() - .5) * .04), b = h * (.12 + k * .075), s = rnd() > .5 ? 1 : -1; g.lineWidth = 3 + rnd() * 6; g.beginPath(); g.moveTo(a - 20 * s, b - 8); g.bezierCurveTo(a + 26 * s, b - 22, a - 18 * s, b + 24, a + 22 * s, b + 6 + rnd() * 10); g.stroke(); }
+  g.fillStyle = '#d9dcae'; g.fillRect(-8, -8, w + 16, h + 16); g.filter = `blur(${w * .018}px)`; // washes that run into each other
+  for (const [a, b, c] of [[-.05, .17, '#e6c066'], [.17, .3, '#cfdcae'], [.3, .47, '#a9bab0'], [.47, .7, '#c6d69a'], [.7, .8, '#dcdca0'], [.8, 1.05, '#e9b04e']]) { g.fillStyle = c; g.fillRect(a * w, -20, (b - a) * w, h + 40); }
+  for (let i = 0; i < 40; i++) { g.fillStyle = ['rgba(255,250,214,.4)', 'rgba(150,176,130,.25)', 'rgba(226,170,70,.22)', 'rgba(140,168,176,.25)'][i % 4]; g.beginPath(); g.ellipse(rnd() * w, rnd() * h, w * (.02 + rnd() * .06), h * (.06 + rnd() * .16), 0, 0, TAU); g.fill(); }
+  g.filter = 'none'; for (const a of [.01, .84]) for (let i = 0; i < 6; i++) { g.fillStyle = 'rgba(255,240,190,.4)'; g.fillRect((a + i * .026) * w, -8, w * .01, h + 16); }
+  // Loose brush marks that spell nothing.
+  g.lineCap = 'round'; g.strokeStyle = '#34352c'; for (const x of [.24, .56, .68, .79]) for (let k = 0; k < 9; k++) { const a = w * (x + (rnd() - .5) * .07), b = h * (.62 + (rnd() - .5) * .22), l = 6 + rnd() * 16, up = rnd() > .5; g.lineWidth = 1.5 + rnd() * 3.5; g.beginPath(); g.moveTo(a - (up ? 2 : l), b - (up ? l : 2)); g.quadraticCurveTo(a + rnd() * 6 - 3, b, a + (up ? 2 : l), b + (up ? l : 3)); g.stroke(); }
   weave(g, w, h, rnd, 9000, .1);
 };
 /** Knitted scarf. stripes [[from, to, colour], ...] run its length; the last bit is fringe with gaps. */
@@ -52,6 +56,12 @@ export const scarf = (rnd, base, stripes, fringe, mark) => (g, w, h) => {
 };
 /** Vertical stripes with a hem seam, for sports shirts. */
 export const shirt = (a, b, n, from = 0) => (g, w, h) => { g.fillStyle = a; g.fillRect(-8, -8, w + 16, h + 16); g.fillStyle = b; for (let i = 0; i < n; i++) g.fillRect((i + from) / n * w, -8, w / n * .47, h + 16); g.strokeStyle = 'rgba(0,0,0,.16)'; g.lineWidth = 2; for (const y of [.955, .97]) { g.beginPath(); g.moveTo(0, h * y); g.lineTo(w, h * y); g.stroke(); } };
+/** Sports shirt laid open: blocks of colour [from, to, top] standing on the hem, rounded at the top; belt: a line of colour along the hem. */
+export const jersey = (a, b, blocks, belt = 0) => (g, w, h) => {
+  g.fillStyle = a; g.fillRect(-8, -8, w + 16, h + 16); g.fillStyle = b;
+  for (const [u0, u1, top] of blocks) { const x0 = u0 * w, x1 = u1 * w, y = top ? h * top : -12, s = top ? (x1 - x0) * .55 : 0; g.beginPath(); g.moveTo(x0, h + 8); g.lineTo(x0, y + 8); g.quadraticCurveTo(x0, y, x0 + 8, y + 4); g.lineTo(x1 - 8, y + s); g.quadraticCurveTo(x1, y + s + 3, x1, y + s + 14); g.lineTo(x1, h + 8); g.fill(); if (belt) g.fillRect(x0 - 10, h * (1 - belt * .4), x1 - x0 + 20, h * belt); }
+  g.strokeStyle = 'rgba(0,0,0,.14)'; g.lineWidth = 2; for (const y of [.94, .955]) { g.beginPath(); g.moveTo(0, h * y); g.lineTo(w, h * y); g.stroke(); }
+};
 /** Five-pointed ivy leaf on nothing. */
 export const ivy = (dark, light, vein) => (g, w, h) => {
   const P = [[.5, .98], [.4, .86], [.14, .88], [.12, .66], [0, .42], [.24, .33], [.5, .02], [.76, .33], [1, .42], [.88, .66], [.86, .88], [.6, .86]].map(([x, y]) => [x * w, (1 - y) * h * .96 + h * .02]); const q = g.createRadialGradient(w / 2, h * .4, 4, w / 2, h * .5, w * .6); q.addColorStop(0, light); q.addColorStop(1, dark);
@@ -81,12 +91,12 @@ export const card = {
 };
 /** Yellow warning triangle with a gamepad; only the middle of the picture is used. */
 export const pad = (g, w, h) => { g.fillStyle = '#e8d23c'; g.fillRect(-8, -8, w + 16, h + 16); g.fillStyle = '#17171a'; g.beginPath(); g.moveTo(w * .33, h * .5); g.bezierCurveTo(w * .4, h * .47, w * .6, h * .47, w * .67, h * .5); g.bezierCurveTo(w * .74, h * .55, w * .78, h * .72, w * .72, h * .76); g.bezierCurveTo(w * .67, h * .78, w * .64, h * .68, w * .58, h * .67); g.lineTo(w * .42, h * .67); g.bezierCurveTo(w * .36, h * .68, w * .33, h * .78, w * .28, h * .76); g.bezierCurveTo(w * .22, h * .72, w * .26, h * .55, w * .33, h * .5); g.fill(); g.fillStyle = '#e8d23c'; g.fillRect(w * .335, h * .575, w * .075, h * .02); g.fillRect(w * .3625, h * .548, w * .02, h * .075); for (const [x, y] of [[.63, .555], [.63, .615], [.6, .585], [.66, .585]]) disc(g, w * x, h * y, w * .012, '#e8d23c'); };
-/** Abstract charcoal study: swirls and smudges. */
-export const charcoal = rnd => (g, w, h) => {
-  g.fillStyle = '#e4dfdd'; g.fillRect(-8, -8, w + 16, h + 16); g.lineCap = 'round';
-  for (let i = 0; i < 26; i++) { const q = g.createRadialGradient(0, 0, 0, 0, 0, 60); q.addColorStop(0, `rgba(40,36,38,${.08 + rnd() * .16})`); q.addColorStop(1, 'rgba(40,36,38,0)'); g.save(); g.translate(w * (.15 + rnd() * .7), h * (.12 + rnd() * .76)); g.scale(1 + rnd(), .5 + rnd()); g.fillStyle = q; g.fillRect(-60, -60, 120, 120); g.restore(); }
-  for (let i = 0; i < 90; i++) { g.strokeStyle = `rgba(30,27,30,${.15 + rnd() * .5})`; g.lineWidth = 1 + rnd() * 9; const x = w * (.2 + rnd() * .6), y = h * (.12 + rnd() * .7), l = 30 + rnd() * 90, a = 1.1 + Math.sin(i * .4) * .9; g.beginPath(); g.moveTo(x, y); g.quadraticCurveTo(x + Math.cos(a) * l * .5 + 25, y + Math.sin(a) * l * .5, x + Math.cos(a) * l, y + Math.sin(a) * l); g.stroke(); }
-  for (const [x, y, r] of [[.35, .3, .16], [.66, .42, .2], [.4, .7, .18]]) for (let i = 0; i < 18; i++) { g.strokeStyle = `rgba(28,25,28,${.2 + rnd() * .6})`; g.lineWidth = 1 + rnd() * 5; const a = i * .5, s = r * w * (.2 + i / 26); g.beginPath(); g.moveTo(w * x + Math.cos(a) * s, h * y + Math.sin(a) * s * .8); g.quadraticCurveTo(w * x + Math.cos(a + .7) * s * 1.35, h * y + Math.sin(a + .7) * s, w * x + Math.cos(a + 1.4) * s, h * y + Math.sin(a + 1.4) * s * .8); g.stroke(); }
+/** Abstract charcoal study: tall reeds in the wind. Straight and leaning strokes only, so that no figure can appear by chance; the same picture every time. */
+export const charcoal = () => (g, w, h) => {
+  let s = 7; const rnd = () => (s = (s * 16807) % 2147483647) / 2147483647; g.fillStyle = '#e4dfdd'; g.fillRect(-8, -8, w + 16, h + 16); g.lineCap = 'round';
+  g.filter = 'blur(14px)'; for (let i = 0; i < 16; i++) { g.fillStyle = `rgba(50,46,48,${.06 + rnd() * .12})`; const x = w * (.1 + rnd() * .75), y = h * (.35 + rnd() * .5); g.fillRect(x, y, 20 + rnd() * 50, h * (.1 + rnd() * .3)); } g.filter = 'none';
+  for (let i = 0; i < 210; i++) { const x = w * (.1 + rnd() * .8), y = h * (.86 + rnd() * .08), l = h * (.2 + rnd() ** 1.5 * .62), lean = w * (.05 + rnd() * .2); g.strokeStyle = `rgba(30,27,30,${.12 + rnd() * .55})`; g.lineWidth = 1 + rnd() ** 2 * 7; g.beginPath(); g.moveTo(x, y); g.quadraticCurveTo(x + lean * .1, y - l * .6, x + lean, y - l); g.stroke(); }
+  for (let i = 0; i < 40; i++) { const x = w * (.08 + rnd() * .7), y = h * (.88 + rnd() * .06); g.strokeStyle = `rgba(30,27,30,${.2 + rnd() * .4})`; g.lineWidth = 2 + rnd() * 5; g.beginPath(); g.moveTo(x, y); g.lineTo(x + w * (.05 + rnd() * .15), y - rnd() * 6); g.stroke(); }
 };
 /** Football, wrapped round a sphere: a light patch round each corner of an icosahedron. */
 export const football = (g, w, h) => {

@@ -22,7 +22,7 @@ export function roomLight() {
   const c = [[-.67, 1.035, 2.235], [-1.825, 1.035, 2.235], [-1.825, 1.885, 1.28], [-1.625, 1.885, 1.28], [-1.625, 2.45, .63], [-1.625, 2.462, .485], [-.735, 2.462, .485], [-.735, 2.474, -2.238], [1.838, 2.474, -2.238], [1.838, 2.44, .6], [1.835, 1.17, 2.02]];
   light.led(c);
   light.led([[-.2, .03, 2.235], [-1.825, .03, 2.235], [-1.825, .04, 2.03], [-1.54, .035, 2.03], [-1.54, .035, 1.29], [-1.615, .066, .95], [-1.615, .066, .495], [-1.2, .066, .495]], { power: .8 });
-  light.led([[-.86, .012, .79], [-.75, .012, .75], [-.67, .012, .69], [-.44, .012, .64], [-.27, .012, .63]], { power: .8 });
+  light.led([[-.86, .012, .79], [-.75, .012, .75], [-.67, .012, .69], [-.57, .012, .66]], { power: .8 });
   return light;
 }
 
@@ -30,7 +30,7 @@ export function roomLight() {
 export function buildShell(kit, scene) {
   const M = {
     pvc: kit.std(0xd3d7d4, .4), seal: kit.std(0x2a2c2c, .8), groove: kit.std(0x6f7472, .8), plaster: kit.std(0xd9d6cc, .95), outer: kit.std(0xe3dfc0, .95), sill: kit.std(0xb9b6aa, .6), enamel: kit.std(0xd2d2c8, .4), dark: kit.std(0x34322f, .9),
-    metal: kit.std(0xa3a3a0, .35, { metalness: .75 }), skirt: kit.std(0xb3b0a8, .7), plastic: kit.std(0xd6d4cb, .45), hole: kit.std(0x3a3835, .8), frost: kit.std(0xc3d0c8, .6, { transparent: true, opacity: .82 }), wood: oak(kit, '#a08a70'), casing: oak(kit, '#b5a084'), card: kit.cardboard(), vent: kit.std(0xb9b7b2, .6),
+    metal: kit.std(0xa3a3a0, .35, { metalness: .75 }), skirt: kit.std(0xb3b0a8, .7), plastic: kit.std(0xd6d4cb, .45), hole: kit.std(0x3a3835, .8), frost: kit.std(0xc3d0c8, .6, { transparent: true, opacity: .82 }), wood: oak(kit, '#978a79'), casing: oak(kit, '#bbb0a0'), card: kit.cardboard(), vent: kit.std(0x8b8482, .5),
   };
   M.card.color.set(0xb4c0d2);
   // Solid building around the room. The floor is height 0 everywhere already.
@@ -49,7 +49,6 @@ export function buildShell(kit, scene) {
   kit.box(on, .27, -1.245, on + .011, .35, -1.095, M.plastic, SHELL); for (const z of [-1.206, -1.134]) { kit.cyl([on + .01, .31, z], [on + .0125, .31, z], .0215, M.skirt, SHELL, 20); for (const d of [-.0095, .0095]) kit.cyl([on + .012, .31, z + d], [on + .0135, .31, z + d], .0026, M.hole, SHELL, 8); }
   kit.cyl([R.step, .468, .9], [R.step + .018, .468, .9], .0325, M.vent, DECO);
   outside(kit, scene, M);
-  return M;
 }
 
 /** Oak-look foil, grain upwards. */
@@ -105,16 +104,16 @@ function door(kit, M) {
   // The leaf, open into the room. local(u, v): along the leaf from the hinge, and across it (+ = the face towards the room).
   const hx = -.75, hz = -2.115, l = .806, dx = .77 / l, dz = .238 / l, yaw = -Math.atan2(dz, dx), at = (u, v = 0) => [hx + dx * u - dz * v, hz + dz * u + dx * v];
   const piece = (u0, u1, y0, y1, t, m, o, v = 0) => { const [cx, cz] = at((u0 + u1) / 2, v); kit.block(cx, y0, cz, u1 - u0, y1 - y0, t, m, yaw, .002, o); };
-  const solid = { as: 'slab' }, T = .04, U = [.205, .56], rows = [[.35, .687], [.73, 1.075], [1.12, 1.48], [1.525, 1.885]], edge = kit.std(0xdfd0b2, .7);
+  const solid = { as: 'slab' }, T = .04, U = [.205, .56], rows = [[.35, .687], [.73, 1.075], [1.12, 1.48], [1.525, 1.885]], edge = kit.std(0xdcd3c3, .7);
   piece(0, U[0], .008, 2.045, T, M.wood, solid); piece(U[1], l - .002, .008, 2.045, T, M.wood, solid); piece(l - .002, l, .008, 2.045, T, edge, DECO);
   piece(U[0], U[1], .008, .35, T, M.wood, solid); piece(U[0], U[1], 1.885, 2.045, T, M.wood, solid); for (let i = 0; i < 3; i++) piece(U[0], U[1], rows[i][1], rows[i + 1][0], T, M.wood, solid);
   for (const [y0, y1] of rows) { piece(U[0], U[1], y0, y1, .008, M.frost, DECO); for (const v of [-.021, .021]) for (const [u0, u1, p, q] of [[U[0] - .008, U[0], y0, y1], [U[1], U[1] + .008, y0, y1], [U[0], U[1], y0 - .008, y0], [U[0], U[1], y1, y1 + .008]]) piece(u0, u1, p, q, .006, M.casing, DECO, v); }
   kit.collide(boxAt(at((U[0] + U[1]) / 2), U[1] - U[0], .35, 1.885, T, yaw), 'slab');
-  for (const [u, y] of [[.32, 1.36], [.32, 1.21], [.45, 1.36], [.45, 1.21]]) piece(u - .025, u + .025, y - .045, y + .045, .003, M.dark, DECO, .006); // small stickers, plain
+  for (const [u, y, w, h] of [[.31, 1.385, .02, .036], [.335, 1.35, .017, .02], [.318, 1.225, .024, .04], [.445, 1.37, .024, .04], [.43, 1.33, .014, .02], [.455, 1.215, .021, .044]]) { const [cx, cz] = at(u, .006); kit.place({ x: cx, y, z: cz, ry: yaw }, () => kit.ball(0, 0, 0, w, h, .0025, M.dark, SHELL)); } // small dark stickers, no pictures on them
   for (const s of [-1, 1]) { piece(.7, .74, .935, 1.18, .008, M.metal, DECO, s * .024); const p = at(.72, s * .03), q = at(.72, s * .06), e = at(.6, s * .06); kit.cyl([p[0], 1.095, p[1]], [q[0], 1.095, q[1]], .009, M.metal, DECO, 12); kit.cyl([q[0], 1.095, q[1]], [e[0], 1.095, e[1]], .009, M.metal, DECO, 12); }
   piece(l - .001, l + .001, .98, 1.2, .022, M.metal, DECO); for (const y of [.25, 1.05, 1.85]) kit.cyl([hx - .002, y, hz + .024], [hx - .002, y + .09, hz + .024], .007, M.metal, DECO, 10);
-  // A strip of cardboard across the threshold: this is as far as the war goes.
-  kit.hexa([[-.868, .15, b], [-.861, .15, b], [-.861, .15, a], [-.868, .15, a]], [[-.868, 0, b], [-.861, 0, b], [-.861, 0, a], [-.868, 0, a]], M.card, { solid: false });
+  // A low oak board across the threshold: this is as far as the war goes.
+  kit.box(-.872, 0, a, -.858, .062, b, M.casing, { solid: false });
   kit.blocker(-.95, 0, a - .1, -.86, 3, b + .1, 'ground');
 }
 function boxAt([x, z], w, y0, y1, t, yaw) { const g = new THREE.BoxGeometry(w * S, (y1 - y0) * S, t * S); g.rotateY(yaw); g.translate(x * S, (y0 + y1) / 2 * S, z * S); return g.toNonIndexed(); }
@@ -183,25 +182,25 @@ export function finishShell(kit, scene, light) {
     const lightMap = light.bake(P(u0, v0), u.map(c => c * du), v.map(c => c * dv), n, { corners: ao, ...bake });
     const m = new THREE.Mesh(g, lit ? new THREE.MeshStandardMaterial({ color, map, lightMap, roughness: .5 }) : new THREE.MeshBasicMaterial({ color, map, lightMap })); m.receiveShadow = lit; m.matrixAutoUpdate = false; scene.add(m);
   };
-  const T = R.top, sy = roofAt(R.stepZ), C = { wall: 0xe4dfd5, sofa: 0xe6e3da, door: 0xe4ded6, flat: 0xdfe4e2, slope: 0xd6cacb, knee: 0xe4dedb, niche: 0xddd2d1, hall: 0x9dabaa }, [r0, r1] = R.recess, [d0, d1] = R.doorway;
+  const T = R.top, sy = roofAt(R.stepZ), C = { wall: 0xe4dfd5, sofa: 0xe6e3da, door: 0xe4ded6, flat: 0xdfe4e2, slope: 0xd6cacb, knee: 0xe4dedb, niche: 0xddd2d1, hall: 0xa0b9b8 }, [r0, r1] = R.recess, [d0, d1] = R.doorway;
   // Floor of the room, recess and threshold. Strips run along x.
-  face([0, 0, 0], pX, nZ, [[R.sofa, 2.25], [R.sofa, -d0], [R.hall, -d0], [R.hall, -d1], [R.sofa, -d1], [R.sofa, -R.corner], [R.step, -R.corner], [R.step, -R.stepZ], [R.niche, -R.stepZ], [R.niche, -R.knee], [R.window, -R.knee], [R.window, -r1], [R.window, -R.parapet[0]], [2.08, -R.parapet[0]], [2.08, -r0], [R.window, -r0], [R.window, 2.25]], 0xb2b7b3, { map: boards, tile: [RUN, STRIP * STRIPS], shift: .04, lit: true, ambient: .22, daylight: 2.6 });
-  face([R.window, 0, 0], pZ, Y, [[R.door, 0], [r0, 0], [r0, R.recessTop], [r1, R.recessTop], [r1, R.parapet[1]], [R.parapet[0], R.parapet[1]], [R.parapet[0], 0], [R.knee, 0], [R.knee, R.kneeH], [R.crease, T], [R.door, T]], C.wall, { ambient: .7 });
-  face([0, 0, R.door], pX, Y, [[R.sofa, 0], [R.window, 0], [R.window, T], [R.sofa, T]], C.door);
+  face([0, 0, 0], pX, nZ, [[R.sofa, 2.25], [R.sofa, -d0], [R.hall, -d0], [R.hall, -d1], [R.sofa, -d1], [R.sofa, -R.corner], [R.step, -R.corner], [R.step, -R.stepZ], [R.niche, -R.stepZ], [R.niche, -R.knee], [R.window, -R.knee], [R.window, -r1], [R.window, -R.parapet[0]], [2.08, -R.parapet[0]], [2.08, -r0], [R.window, -r0], [R.window, 2.25]], 0xb3b4b5, { map: boards, tile: [RUN, STRIP * STRIPS], shift: .04, lit: true, ambient: .22, daylight: 2.6 });
+  face([R.window, 0, 0], pZ, Y, [[R.door, 0], [r0, 0], [r0, R.recessTop], [r1, R.recessTop], [r1, R.parapet[1]], [R.parapet[0], R.parapet[1]], [R.parapet[0], 0], [R.knee, 0], [R.knee, R.kneeH], [R.crease, T], [R.door, T]], C.wall, { ambient: .7, red: .6 });
+  face([0, 0, R.door], pX, Y, [[R.sofa, 0], [R.window, 0], [R.window, T], [R.sofa, T]], C.door, { red: 1.4 });
   face([R.sofa, 0, 0], nZ, Y, [[-R.corner, 0], [-d1, 0], [-d1, R.doorH], [-d0, R.doorH], [-d0, 0], [-R.door, 0], [-R.door, T], [-R.corner, T]], C.sofa);
-  face([0, 0, R.corner], pX, Y, [[R.step, 0], [R.sofa, 0], [R.sofa, T], [R.step, T]], C.niche);
-  face([R.step, 0, 0], nZ, Y, [[-R.stepZ, 0], [-R.corner, 0], [-R.corner, T], [-R.crease, T], [-R.stepZ, sy]], C.niche);
-  face([0, 0, R.stepZ], pX, Y, [[R.niche, 0], [R.step, 0], [R.step, sy], [R.niche, sy]], C.niche);
-  face([R.niche, 0, 0], nZ, Y, [[-R.knee, 0], [-R.stepZ, 0], [-R.stepZ, sy], [-R.knee, R.kneeH]], C.niche);
-  face([0, 0, R.knee], nX, Y, [[-R.window, 0], [-R.niche, 0], [-R.niche, R.kneeH], [-R.window, R.kneeH]], C.knee);
-  const l = Math.hypot(T - R.kneeH, R.knee - R.crease); face([0, R.kneeH, R.knee], nX, [0, (T - R.kneeH) / l, (R.crease - R.knee) / l], [[-R.window, 0], [-R.niche, 0], [-R.niche, l], [-R.window, l]], C.slope, { ambient: .92 });
+  face([0, 0, R.corner], pX, Y, [[R.step, 0], [R.sofa, 0], [R.sofa, T], [R.step, T]], C.niche, { ambient: .84, red: 5.5 });
+  face([R.step, 0, 0], nZ, Y, [[-R.stepZ, 0], [-R.corner, 0], [-R.corner, T], [-R.crease, T], [-R.stepZ, sy]], C.niche, { ambient: .86, red: 2.6 });
+  face([0, 0, R.stepZ], pX, Y, [[R.niche, 0], [R.step, 0], [R.step, sy], [R.niche, sy]], C.niche, { ambient: .9, red: 2.4 });
+  face([R.niche, 0, 0], nZ, Y, [[-R.knee, 0], [-R.stepZ, 0], [-R.stepZ, sy], [-R.knee, R.kneeH]], C.niche, { red: 1.3 });
+  face([0, 0, R.knee], nX, Y, [[-R.window, 0], [-R.niche, 0], [-R.niche, R.kneeH], [-R.window, R.kneeH]], C.knee, { red: .6 });
+  const l = Math.hypot(T - R.kneeH, R.knee - R.crease); face([0, R.kneeH, R.knee], nX, [0, (T - R.kneeH) / l, (R.crease - R.knee) / l], [[-R.window, 0], [-R.niche, 0], [-R.niche, l], [-R.window, l]], C.slope, { ambient: 1.02, red: 1.5 });
   face([0, T, 0], pX, pZ, [[R.step, R.door], [R.window, R.door], [R.window, R.crease], [R.step, R.crease]], C.flat, { ambient: 1.05 });
-  // Sides of the window recess: slightly splayed in reality, square here.
+  // Sides of the window recess.
   const bright = { ao: null, daylight: 7, soft: .2, ambient: .95 }; face([0, 0, r0], pX, Y, [[R.window, 0], [2.06, 0], [2.06, R.recessTop], [R.window, R.recessTop]], C.wall, bright); face([0, 0, r1], nX, Y, [[-2.06, R.parapet[1]], [-R.window, R.parapet[1]], [-R.window, R.recessTop], [-2.06, R.recessTop]], C.wall, bright);
   face([0, R.recessTop, 0], pX, pZ, [[R.window, r0], [2.06, r0], [2.06, r1], [R.window, r1]], C.wall, bright); face([0, 0, R.parapet[0]], nX, Y, [[-2.06, 0], [-R.window, 0], [-R.window, R.parapet[1]], [-2.06, R.parapet[1]]], C.wall, bright);
   // The hall: seen through the doorway, never entered.
-  const dim = { ambient: .75, daylight: 9, ao: null, texel: .06 }, end = -6, hl = R.hallLeft, H = R.hallTop, hr = -2.27;
-  face([0, 0, 0], pX, nZ, [[end, -hl], [R.hall, -hl], [R.hall, -hr], [end, -hr]], 0xffffff, { map: boards, tile: [RUN, STRIP * STRIPS], shift: .04, ...dim, ambient: .38 });
+  const dim = { ambient: 1.05, daylight: 9, ao: null, texel: .06, red: 0 }, end = -6, hl = R.hallLeft, H = R.hallTop, hr = -2.27;
+  face([0, 0, 0], pX, nZ, [[end, -hl], [R.hall, -hl], [R.hall, -hr], [end, -hr]], 0xf4f6f8, { map: boards, tile: [RUN, STRIP * STRIPS], shift: .04, ...dim, ambient: .5 });
   face([0, 0, hr], pX, Y, [[end, 0], [R.hall, 0], [R.hall, H], [end, H]], C.hall, dim); face([0, 0, hl], nX, Y, [[-R.hall, 0], [-end, 0], [-end, H], [-R.hall, H]], C.hall, dim); face([0, H, 0], pX, pZ, [[end, hr], [R.hall, hr], [R.hall, hl], [end, hl]], C.flat, dim);
   face([R.hall, 0, 0], pZ, Y, [[hr, 0], [d0, 0], [d0, R.doorH], [d1, R.doorH], [d1, 0], [hl, 0], [hl, H], [hr, H]], C.hall, { ...dim, daylight: 0 });
   hallDoors(kit, scene, hr, end, hl, H);
@@ -210,7 +209,7 @@ export function finishShell(kit, scene, light) {
 
 /** Two oak doors on the right, one ajar with a warm room behind it, and a dark one at the far end. Unlit colours: it is dim back there. */
 function hallDoors(kit, scene, z, end, left, H) {
-  const flat = c => new THREE.MeshBasicMaterial({ color: c }), casing = flat(0x63594c), leaf = flat(0x51483d), pane = flat(0x1d2326), warm = flat(0x62503f), dark = flat(0x17181a), o = SHELL;
+  const flat = c => new THREE.MeshBasicMaterial({ color: c }), casing = flat(0x857a69), leaf = flat(0x6d6253), pane = flat(0x2a3236), warm = flat(0x8a7059), dark = flat(0x17181a), o = SHELL;
   for (const [x0, x1, open] of [[-2.44, -1.53, true], [-3.78, -2.88, false]]) {
     for (const x of [x0, x1 - .065]) kit.box(x, 0, z, x + .065, 2.03, z + .016, casing, o); kit.box(x0, 2.03, z, x1, 2.09, z + .016, casing, o);
     if (open) { kit.box(x0 + .065, 0, z, x1 - .065, 2.03, z + .003, warm, o); kit.box(x0 + .065, 0, z + .003, x0 + .5, 2.02, z + .006, leaf, o); }
@@ -219,22 +218,27 @@ function hallDoors(kit, scene, z, end, left, H) {
   kit.box(end - .02, 0, z, end, H, left, dark, o);
 }
 
-/** Pale grey laminate, two strips to a board: each strip a run of pieces 0.4 to 1.35 m long. */
+/** Pale grey laminate printed as narrow strips: pieces 0.28 to 0.7 m long, most of them light, with soft wavy grain and hardly visible joints. */
 function laminate(kit) {
   return kit.canvas(4096, 2048, (g, w, h) => {
-    const sh = h / STRIPS, px = w / RUN, tones = [[210, 213, 208], [203, 206, 200], [196, 199, 193], [188, 191, 185], [178, 181, 175], [165, 167, 161]];
-    g.fillStyle = '#c4c5be'; g.fillRect(0, 0, w, h);
+    const sh = h / STRIPS, px = w / RUN, R = () => kit.rnd(), tones = [[216, 217, 216], [211, 212, 210], [206, 207, 206], [201, 202, 200], [194, 195, 194], [186, 186, 184], [175, 175, 173]];
+    g.fillStyle = '#cbccca'; g.fillRect(0, 0, w, h);
     for (let i = 0; i < STRIPS; i++) {
-      const start = kit.rnd() * w; let x = 0;
+      const start = R() * w, y = i * sh; let x = 0, last = -1;
       while (x < w - 1) {
-        let l = (.4 + kit.rnd() * .95) * px; if (w - x - l < .4 * px) l = w - x; const c = tones[Math.min(5, kit.rnd() ** 1.35 * 6 | 0)], k = .985 + kit.rnd() * .03, y = i * sh;
-        for (const o of [start + x, start + x - w]) { if (o > w || o + l < 0) continue; g.save(); g.beginPath(); g.rect(o, y, l, sh); g.clip(); g.fillStyle = `rgb(${c.map(v => v * k | 0)})`; g.fillRect(o, y, l, sh); g.restore(); }
-        const from = start + x, seed = kit.rnd() * 100, draw = (fn) => { for (const o of [0, -w]) { if (from + o > w || from + l + o < 0) continue; g.save(); g.beginPath(); g.rect(from + o, y, l, sh); g.clip(); g.translate(from + o, y); fn(); g.restore(); } };
-        const lines = Array.from({ length: 34 + l / 40 | 0 }, () => [kit.rnd() * l * 1.1 - l * .1, kit.rnd() * sh, 120 + kit.rnd() * 900, kit.rnd(), kit.rnd() > .4, .7 + kit.rnd() * 2.4]);
-        draw(() => { for (const [a, b, n, s, darker, t] of lines) { g.strokeStyle = darker ? `rgba(92,92,88,${.03 + s * .1})` : `rgba(255,255,252,${.04 + s * .11})`; g.lineWidth = t; g.beginPath(); g.moveTo(a, b); g.bezierCurveTo(a + n * .3, b + Math.sin(seed + a) * 5, a + n * .7, b - Math.cos(seed + b) * 5, a + n, b + Math.sin(seed) * 3); g.stroke(); } });
-        const seam = (start + x) % w; g.fillStyle = 'rgba(70,68,62,.5)'; g.fillRect(seam, y, 1.6, sh); x += l;
+        let l = (.28 + R() * .42) * px, k = Math.min(6, R() ** 1.3 * 7 | 0); if (w - x - l < .28 * px) l = w - x; if (k === last) k = (k + 2) % 7; last = k;
+        const c = tones[k], from = start + x, knot = R() > .45 ? [l * (.15 + R() * .7), sh * (.2 + R() * .6), 60 + R() * 130] : null, tilt = (R() - .5) * 14, seed = R() * 100, n = 30 + l / 26 | 0;
+        const wave = (a, b) => { let q = b + tilt * a / l + Math.sin(a * .006 + seed) * 5 + Math.sin(a * .017 + seed * 2) * 1.6; if (knot) { const u = (a - knot[0]) / knot[2], d = b - knot[1]; q += Math.sign(d || 1) * Math.exp(-u * u) * 17 * Math.exp(-Math.abs(d) / 40); } return q; };
+        const marks = Array.from({ length: n }, (_, j) => [(j + R()) / n * sh * 1.1 - sh * .05, R() * l * .8 - l * .15, l * (.25 + R() * .9), R(), R() > .42, .8 + R() * 2.6]), clouds = Array.from({ length: 5 }, () => [R() * l, R() * sh, 90 + R() * 260, R(), R() > .5]);
+        for (const o of [from, from - w]) {
+          if (o > w || o + l < 0) continue; g.save(); g.beginPath(); g.rect(o, y, l, sh); g.clip(); g.translate(o, y); g.fillStyle = `rgb(${c})`; g.fillRect(0, 0, l, sh);
+          for (const [a, b, r, s, dark] of clouds) { g.save(); g.translate(a, b); g.scale(1, .16); const q = g.createRadialGradient(0, 0, 0, 0, 0, r); q.addColorStop(0, dark ? `rgba(120,118,114,${.1 + s * .16})` : `rgba(255,255,255,${.12 + s * .16})`); q.addColorStop(1, dark ? 'rgba(120,118,114,0)' : 'rgba(255,255,255,0)'); g.fillStyle = q; g.fillRect(-r, -r, 2 * r, 2 * r); g.restore(); }
+          for (const [b, a0, len, s, dark, t] of marks) { g.strokeStyle = dark ? `rgba(104,101,97,${.05 + s * .11})` : `rgba(255,255,255,${.04 + s * .1})`; g.lineWidth = t; g.beginPath(); for (let q = 0; q <= 9; q++) { const a = a0 + len * q / 9; q ? g.lineTo(a, wave(a, b)) : g.moveTo(a, wave(a, b)); } g.stroke(); }
+          g.fillStyle = 'rgba(80,78,74,.22)'; g.fillRect(0, 0, 1.4, sh); g.restore();
+        }
+        x += l;
       }
-      g.fillStyle = i % 2 ? 'rgba(60,58,54,.62)' : 'rgba(80,78,72,.3)'; g.fillRect(0, i * sh, w, i % 2 ? 2.2 : 1.2);
+      g.fillStyle = i % 2 ? 'rgba(78,76,72,.3)' : 'rgba(90,88,84,.12)'; g.fillRect(0, y, w, 1.4);
     }
   }, true);
 }

@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { RoomEnvironment } from '../vendor/addons/RoomEnvironment.js';
-import { S, STEP } from './kit.js';
+import { S } from './kit.js';
 import { LEVELS } from './levels/index.js';
 import { buildStage, fetchLevel } from './stage.js';
 import { Game, WEAPONS, DIFF, TEAM_SIZE } from './game.js';
@@ -22,14 +22,14 @@ addEventListener('resize', resize); resize();
 
 // ---------------------------------------------------------------- HUD hooks
 let state = 'menu', shake = 0, hitT = 0, hurtT = 0, killT = 0, hurtFrom = null, diffName = 'normal';
-let sens = +(localStorage.getItem('lxd-sens') || 1);
+let sens = 1; try { sens = clamp(+localStorage.getItem('lxd-sens') || 1, .2, 3); } catch { /* private mode */ }
 const TEAM = ['green', 'tan'];
 function say(text, cls = '') { const e = document.createElement('div'); e.className = cls; e.textContent = text; $('log').prepend(e); while ($('log').children.length > 3) $('log').lastChild.remove(); setTimeout(() => e.remove(), 4200); }
 const hooks = {
   kill(by, v, head) {
     if (state === 'menu') return;
     const r = document.createElement('div'), a = document.createElement('b'), b = document.createElement('b'), m = document.createElement('i');
-    a.className = TEAM[by?.team ?? v.team]; a.textContent = by && by !== v ? by.name : ''; b.className = TEAM[v.team]; b.textContent = v.name; m.textContent = by === v ? 'melted' : head ? 'headshot' : 'melted'; if (by === v) r.append(b, m); else r.append(a, m, b);
+    a.className = TEAM[by?.team ?? v.team]; a.textContent = by && by !== v ? by.name : ''; b.className = TEAM[v.team]; b.textContent = v.name; m.textContent = head ? 'headshot' : 'melted'; if (!by || by === v) r.append(b, m); else r.append(a, m, b);
     if (by?.isPlayer || v.isPlayer) r.className = 'mine'; $('feed').prepend(r); while ($('feed').children.length > 5) $('feed').lastChild.remove(); setTimeout(() => r.remove(), 5000);
     if (by?.isPlayer && v !== by) { play('kill', .9); killT = .35; }
     if (v.isPlayer) { $('deadby').textContent = !by ? 'You melted' : by !== v ? `${by.name} got you` : 'You blew yourself up'; aiming = firing = false; }
@@ -47,6 +47,8 @@ const keys = new Set(); let yaw = 0, pitch = 0, firing = false, clicked = false,
 const locked = () => document.pointerLockElement === $('view');
 function lock() { try { const r = $('view').requestPointerLock(); r?.catch?.(() => {}); } catch { /* the resume card stays available */ } }
 document.addEventListener('pointerlockchange', () => { if (!locked() && state === 'play') pause(); });
+// Browsers refuse the mouse for about a second after Escape gave it back.
+document.addEventListener('pointerlockerror', () => { if (state === 'play') say('Click to aim with the mouse'); });
 document.addEventListener('mousemove', e => { if (state !== 'play' || !locked()) return; const k = .0022 * sens * fov / 70; yaw -= clamp(e.movementX, -300, 300) * k; pitch = clamp(pitch - clamp(e.movementY, -300, 300) * k, -1.35, 1.3); });
 $('view').addEventListener('mousedown', e => { if (state !== 'play') return; if (!locked()) { lock(); return; } if (e.button === 0) { firing = true; clicked = true; } if (e.button === 2) aiming = true; });
 addEventListener('mouseup', e => { if (e.button === 0) firing = false; if (e.button === 2) aiming = false; });
@@ -55,7 +57,7 @@ addEventListener('wheel', e => { if (state === 'play' && pl.alive) { const k = O
 addEventListener('keydown', e => {
   if (e.repeat) return; keys.add(e.code);
   if (e.code === 'KeyM') say(toggleMute() ? 'Sound off' : 'Sound on');
-  if (state !== 'play') return; if (['Space', 'Tab'].includes(e.code)) e.preventDefault(); if (!pl.alive) return;
+  if (state !== 'play') return; if (['Space', 'Tab'].includes(e.code)) e.preventDefault(); if (e.code === 'Escape' && !locked()) { pause(); return; } if (!pl.alive) return;
   if (e.code === 'Digit1') swap('rifle'); if (e.code === 'Digit2') swap('sniper'); if (e.code === 'Digit3') swap('bazooka'); if (e.code === 'KeyR') reload(); if (e.code === 'KeyG') nade();
   if (e.code === 'KeyF') { say(game.toggleSquad() ? 'Squad: on me!' : 'Squad: take the objectives', 'green'); play('click'); }
 });
@@ -88,7 +90,7 @@ function updatePlayer(dt) {
   if (firing && WEAPONS[pl.weapon].auto || clicked) shoot(); clicked = false;
 }
 
-const right = V(), head = V(), want = V(), look = V();
+const right = V(), head = V(), want = V(), look = V(), SIDES = [V(1), V(-1), V(0, 0, 1), V(0, 0, -1)];
 function updateCamera(dt, t) {
   if (state === 'menu' || state === 'over') {
     const c = world.level.menuCamera(t), p = camera.position.set(...c.position).multiplyScalar(S); camera.fov = c.fov; camera.updateProjectionMatrix(); camera.lookAt(look.set(...c.lookAt).multiplyScalar(S));
@@ -100,7 +102,9 @@ function updateCamera(dt, t) {
   if (scope) camPos.copy(head).addScaledVector(aimDir, .3);
   else {
     want.copy(right).multiplyScalar(side); const sl = field.ray(head, right, side + .3, .1); camPos.copy(head).addScaledVector(right, Math.max(0, Math.min(side, sl - .3)));
-    look.copy(aimDir).negate(); const b = field.ray(camPos, look, dist + .4, .1); camPos.addScaledVector(look, Math.max(.2, Math.min(dist, b - .35))); camPos.y = Math.max(camPos.y, field.height(camPos.x, camPos.z, camPos.y) + .3);
+    look.copy(aimDir).negate(); const b = field.ray(camPos, look, dist + .4, .1); camPos.addScaledVector(look, Math.max(0, Math.min(dist, b - .35)));
+    for (const d of SIDES) camPos.addScaledVector(d, field.ray(camPos, d, .2, .05) - .2); // or the corners of the picture would cut into a wall beside it
+    const low = field.height(camPos.x, camPos.z, camPos.y) + .3; if (low - camPos.y < 1) camPos.y = Math.max(camPos.y, low);
   }
   camera.position.copy(camPos); const near = camPos.distanceTo(head) < 1.3 && pl.alive; pl.m.up.visible = !near; pl.m.legs.forEach(l => l.visible = !near);
   camera.rotation.set(pt + (Math.random() - .5) * shake * .05, yaw + (Math.random() - .5) * shake * .05, 0, 'YXZ'); $('scope').hidden = !scope; $('cross').hidden = scope;
@@ -162,6 +166,7 @@ async function start() {
 function pause() { state = 'paused'; keys.clear(); firing = aiming = false; show('pause'); }
 function resume() { initAudio(); state = 'play'; show(null); lock(); }
 function finish(win) {
+  if (game.over && state === 'menu') game.reset(false); // the battle behind the menu starts over
   if (!game.over || (state !== 'play' && state !== 'paused')) return; // left the battle in the meantime
   state = 'over'; if (locked()) document.exitPointerLock(); $('scope').hidden = true; show('over'); [$('result').textContent, $('resline').textContent] = world.level.text[win ? 'win' : 'lose']; play(win ? 'good' : 'bad');
   const top = [...game.soldiers].sort((a, b) => b.kills - a.kills || a.deaths - b.deaths), rows = top.slice(0, 6); if (!rows.includes(pl)) rows.push(pl);

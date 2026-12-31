@@ -1,6 +1,6 @@
 # LazienkaXD
 
-A third-person toy-soldier shooter in three.js. You are a green plastic soldier fighting with 11 allies against 12 tan ones over the rooms of a house. Pick a level at the start: a flooded bathroom, built from the dimensions of the original 3D leak model, or an attic room. 1 m = 20 game units.
+A third-person toy-soldier shooter in three.js. You are a green plastic soldier fighting with 11 allies against 12 tan ones over the rooms of a house. 1 m = 20 game units.
 
 ## Play locally
 
@@ -14,6 +14,17 @@ https://shoter.github.io/LazienkaXD/
 
 Every push to `main` deploys there through `.github/workflows/pages.yml`. There is no build step.
 
+## Levels
+
+| Level | Ways up | Watch out for |
+| --- | --- | --- |
+| Bathroom, built from the dimensions of the original 3D leak model | Cardboard ramps to the bathtub and the washing machine | Puddles that slow you down and spread as the leak gets worse |
+| Attic room | Ramps and rulers to the sofa, the television table and the desk; there is room to fight under the furniture too | A robot vacuum that crosses the open floor |
+
+Pick one on the start card, with the mouse or with the arrow keys and Enter. Each has five flags. Only the picked level is downloaded and built.
+
+To add a level, put an entry in `js/levels/index.js` and a module with the same shape as `js/levels/bathroom.js` next to it. Level modules use metres. Small changes to flags, spawns, cover and puddles shift the balance a lot, so let the computer play a few dozen matches against itself afterwards.
+
 ## Controls
 
 | Input | Action |
@@ -22,6 +33,7 @@ Every push to `main` deploys there through `.github/workflows/pages.yml`. There 
 | Mouse, left, right | Aim, fire, zoom |
 | 1 2 3 or wheel | M16, sniper, bazooka |
 | R, G, F, M | Reload, grenade, call squad, mute |
+| Esc | Pause; leave the battle to change level |
 
 ## Code
 

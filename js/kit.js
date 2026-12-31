@@ -124,6 +124,7 @@ export class Kit {
     this.scene = scene; this.hx = level.halfX * S; this.hz = level.halfZ * S;
     const { ceiling, ceilingAt } = level;
     this.field = new Field(this.hx, this.hz, ceilingAt ? (x, z) => Math.min(ceiling, ceilingAt(x / S, z / S)) * S : () => ceiling * S);
+    this.cast = true; // whether meshes throw a sun shadow unless the call says otherwise
     this.as = 'ground'; // what solid meshes count as unless the call says otherwise: 'ground' or 'slab'
     this.batches = new Map(); this.letters = {}; this.seed = 7; this.frame = null; this.paints = { mats: {}, cells: {}, n: 0, tex: null };
   }
@@ -186,7 +187,7 @@ export class Kit {
     this.frame = outer ? outer.clone().multiply(m) : m; fn(); this.frame = outer;
   }
   /** Add a geometry that is already in game units. Static geometry is batched by material. */
-  add(geo, mat, { solid = true, cast = true, as = this.as } = {}) {
+  add(geo, mat, { solid = true, cast = this.cast, as = this.as } = {}) {
     const { swatch } = mat; if (swatch) mat = mat.mat;
     const key = mat.uuid + cast;
     if (!this.batches.has(key)) this.batches.set(key, { mat, cast, list: [] });
@@ -269,17 +270,6 @@ export class Kit {
     const g = new THREE.ExtrudeGeometry(sh, { depth: (x1 - x0) * S, bevelEnabled: false });
     g.rotateY(-Math.PI / 2); g.translate(x1 * S, 0, 0); // shape x -> world z, extrusion -> -x
     this.add(g, mat, o);
-  }
-  /** The same with the profile as [[x,y],...], pushed along z from z0 to z1. */
-  rampX(z0, z1, profile, mat, o) {
-    const sh = new THREE.Shape(profile.map(([x, y]) => new THREE.Vector2(x * S, y * S)));
-    const g = new THREE.ExtrudeGeometry(sh, { depth: (z1 - z0) * S, bevelEnabled: false }); g.translate(0, 0, z0 * S); this.add(g, mat, o);
-  }
-  /** Straight way up between two points [x,y,z] in any direction. thick makes it a plank with room beneath; without it, a solid wedge. */
-  incline(a, b, width, mat, thick, o) {
-    const l = Math.hypot(b[0] - a[0], b[2] - a[2]), nx = -(b[2] - a[2]) / l * width / 2, nz = (b[0] - a[0]) / l * width / 2;
-    const top = [[a[0] + nx, a[1], a[2] + nz], [b[0] + nx, b[1], b[2] + nz], [b[0] - nx, b[1], b[2] - nz], [a[0] - nx, a[1], a[2] - nz]];
-    const low = Math.min(a[1], b[1]); this.hexa(top, top.map(([x, y, z]) => [x, thick ? y - thick : low - .001, z]), mat, { as: thick ? 'slab' : 'ground', ...o });
   }
 
   // ---------------------------------------------------------------- toys used as cover

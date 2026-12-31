@@ -3,8 +3,8 @@
 import * as THREE from 'three';
 import { S, DECO } from '../../kit.js';
 
-const RED = [1, .004, .03], SKY = [1, 1.02, 1.03], LAND = [.29, .285, .25], AMBIENT = [.77, .775, .765];
-const PITCH = .066; // between two lights of a strip
+const RED = [1, .012, .025], SKY = [1, 1.02, 1.03], LAND = [.29, .285, .25], AMBIENT = [.77, .775, .765];
+const WASH = .0026, PITCH = .066; // between two lights of a strip
 
 export class RoomLight {
   /** panes: [{ x, y: [lo, hi], z: [lo, hi] }] facing -x. walls: boxes [x0, y0, z0, x1, y1, z1] that stop daylight. */
@@ -38,7 +38,7 @@ export class RoomLight {
     return true;
   }
   /** Light arriving at point p of a surface facing n. */
-  at(p, n, daylight, ambient, soft, out) {
+  at(p, n, daylight, ambient, soft, out, red = 1) {
     const near = Math.exp(-Math.hypot(p[0] - 1.8, (p[2] + .8) * .8) / 2.2), fill = ambient * (.62 + .75 * near) * (.86 + .14 * n[1]);
     let r = AMBIENT[0] * fill, g = AMBIENT[1] * fill, b = AMBIENT[2] * fill;
     if (daylight) for (const s of this.samples) {
@@ -47,19 +47,21 @@ export class RoomLight {
       const e = daylight * s[3] * c * (dx / d) / d2, up = Math.min(1, Math.max(0, .5 + dy / d * 6));
       r += e * (LAND[0] + (SKY[0] - LAND[0]) * up); g += e * (LAND[1] + (SKY[1] - LAND[1]) * up); b += e * (LAND[2] + (SKY[2] - LAND[2]) * up);
     }
-    for (const s of this.dots) {
-      const dx = s[0] - p[0], dy = s[1] - p[1], dz = s[2] - p[2], d2 = dx * dx + dy * dy + dz * dz; if (d2 > .8) continue;
-      const h = dx * n[0] + dy * n[1] + dz * n[2]; if (h < -.03) continue; // the strip sits on this wall, or in front of it
-      const e = .004 * s[3] * (h + .04) / (d2 + .001) ** 1.5 * (1 - d2 / .8); r += e * RED[0]; g += e * RED[1]; b += e * RED[2];
+    // Red: a bright edge close to a strip, and a wash over everything around it, strongest in the narrow niche.
+    if (red) for (let i = 0; i < this.dots.length; i++) {
+      const s = this.dots[i], dx = s[0] - p[0], dy = s[1] - p[1], dz = s[2] - p[2], d2 = dx * dx + dy * dy + dz * dz; let e = 0;
+      if (i % 4 === 0 && d2 < 6) { const q = d2 + .16; e = WASH * 4 * red * ambient * s[3] / (q * Math.sqrt(q)) * (1 - d2 / 6); }
+      if (d2 < .8) { const h = dx * n[0] + dy * n[1] + dz * n[2], q = d2 + .004; if (h > -.03) e += .003 * s[3] ** 2 * (h + .04) / (q * Math.sqrt(q)) * (1 - d2 / .8); } // the strip sits on this wall, or in front of it
+      r += e * RED[0]; g += e * RED[1]; b += e * RED[2];
     }
     out[0] = r; out[1] = g; out[2] = b;
   }
   /** Light map for the parallelogram o + s*u + t*v, s and t from 0 to 1. corners(p) darkens where walls meet. */
-  bake(o, u, v, n, { daylight = 10.5, ambient = 1, soft = .01, texel = .035, corners }) {
+  bake(o, u, v, n, { daylight = 10.5, ambient = 1, soft = .01, texel = .035, corners, red = 1 }) {
     const len = a => Math.hypot(...a), w = Math.min(160, Math.max(4, Math.round(len(u) / texel))), h = Math.min(160, Math.max(4, Math.round(len(v) / texel)));
     const raw = new Float32Array(w * h * 3), data = new Uint16Array(w * h * 4), e = [0, 0, 0], half = THREE.DataUtils.toHalfFloat;
     for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) {
-      const s = (i + .5) / w, t = (j + .5) / h, p = [0, 1, 2].map(k => o[k] + u[k] * s + v[k] * t + n[k] * .004); this.at(p, n, daylight, ambient, soft, e);
+      const s = (i + .5) / w, t = (j + .5) / h, p = [0, 1, 2].map(k => o[k] + u[k] * s + v[k] * t + n[k] * .004); this.at(p, n, daylight, ambient, soft, e, red);
       const k = (j * w + i) * 3, c = corners ? corners(p, n) : 1; for (let q = 0; q < 3; q++) raw[k + q] = e[q] * c;
     }
     // Smooth away the steps left by counting daylight in patches.
@@ -75,11 +77,11 @@ export class RoomLight {
     if (!this.dots.length) return;
     const carrier = kit.std(0xc99a94, .6);
     for (const { points, band } of this.runs) if (band) for (let i = 1; i < points.length; i++) kit.cyl(points[i - 1], points[i], .0022, carrier, { ...DECO, cast: false }, 6);
-    const bulbs = new THREE.InstancedMesh(new THREE.SphereGeometry(.0066 * S, 8, 6), new THREE.MeshBasicMaterial({ color: 0xffc9c0, toneMapped: false }), this.dots.length), m = new THREE.Matrix4(), at = [];
+    const bulbs = new THREE.InstancedMesh(new THREE.SphereGeometry(.0078 * S, 8, 6), new THREE.MeshBasicMaterial({ color: 0xffc9c0, toneMapped: false }), this.dots.length), m = new THREE.Matrix4(), at = [];
     this.dots.forEach((d, i) => { bulbs.setMatrixAt(i, m.makeTranslation(d[0] * S, d[1] * S, d[2] * S)); at.push(d[0] * S, d[1] * S, d[2] * S); });
     const halo = new THREE.BufferGeometry(); halo.setAttribute('position', new THREE.Float32BufferAttribute(at, 3));
     const soft = kit.canvas(64, 64, (g, w) => { const r = g.createRadialGradient(32, 32, 0, 32, 32, 32); r.addColorStop(0, 'rgba(255,60,70,1)'); r.addColorStop(.18, 'rgba(255,22,42,.8)'); r.addColorStop(.5, 'rgba(255,8,32,.22)'); r.addColorStop(1, 'rgba(255,0,20,0)'); g.fillStyle = r; g.fillRect(0, 0, w, w); });
-    const haze = new THREE.PointsMaterial({ map: soft, size: .075 * S, transparent: true, toneMapped: false, depthWrite: false, blending: THREE.AdditiveBlending, fog: false });
+    const haze = new THREE.PointsMaterial({ map: soft, size: .088 * S, transparent: true, toneMapped: false, depthWrite: false, blending: THREE.AdditiveBlending, fog: false });
     // Test depth 4 cm nearer to the eye, or the wall behind a strip would cut its halo in half.
     haze.onBeforeCompile = s => { s.vertexShader = s.vertexShader.replace('#include <project_vertex>', `#include <project_vertex>\n\tvec4 near4 = projectionMatrix * (mvPosition + vec4(0., 0., ${(.04 * S).toFixed(2)}, 0.)); gl_Position.z = near4.z / near4.w * gl_Position.w;`); };
     const glow = new THREE.Points(halo, haze);
