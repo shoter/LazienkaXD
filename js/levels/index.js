@@ -1,5 +1,6 @@
 // The level list. This file is all the menu needs; a level's own module loads only when it is picked.
 // sides and size: armies and soldiers in each, for the text on the start card (2 and 12 unless given). homes: the room each army starts in, in the order green, tan, blue, red.
+// vehicles: the start card names the key for them.
 // draw(ctx, w, h) paints a stand-in thumbnail until the level has been loaded and photographed.
 const LIST = [
   {
@@ -22,7 +23,7 @@ const LIST = [
     },
   },
   {
-    id: 'floor', name: 'Whole floor', tagline: 'Seven rooms, four armies, one hall.', sides: 4, size: 10, homes: ['Orange room', 'Attic room', 'Gym room', 'Living room'],
+    id: 'floor', name: 'Whole floor', tagline: 'Seven rooms, four armies, one hall.', sides: 4, size: 10, vehicles: true, homes: ['Orange room', 'Attic room', 'Gym room', 'Living room'],
     hint: 'Every army starts in its own room with one flag. The hall and three cable holes connect them.',
     load: () => import('./floor.js'),
     draw(g, w, h) {
@@ -35,4 +36,4 @@ const disc = (g, x, y, r, c) => { g.fillStyle = c; g.beginPath(); g.arc(x, y, r,
 
 export const LEVELS = LIST;
 /** Name and id for a level module to spread into itself, so they are written down once. */
-export function card(id) { const { load, draw, sides, size, homes, ...rest } = LIST.find(l => l.id === id); return { ...rest, ...sides && { teams: sides }, ...size && { teamSize: size } }; }
+export function card(id) { const { load, draw, sides, size, homes, vehicles, ...rest } = LIST.find(l => l.id === id); return { ...rest, ...sides && { teams: sides }, ...size && { teamSize: size } }; }

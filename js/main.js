@@ -51,6 +51,13 @@ const hooks = {
   out(t) { if (state === 'menu') return; say(`The ${TEAMS[t].name} army is out of the war`, TEAMS[t].key); play('good', .8); },
   leak(text) { if (state !== 'menu') say(text, 'wet'); },
   pickup(t) { say(t === 'health' ? 'Patched up' : 'Rockets, sniper rounds and grenades restocked'); },
+  seated(v) { yaw = v.yaw - Math.PI; pitch = -.12; firing = clicked = aiming = false; say(v.plane ? `You fly the ${v.spec.noun}` : `You drive the ${v.spec.noun}`); },
+  left(v) { yaw = v.yaw - Math.PI; pitch = -.06; firing = clicked = aiming = false; if (v.plane) say('Parachute open'); },
+  squad(v) { if (v.driver) say('Squad is going in', TEAMS[game.me].key); },
+  wreck(by, v) {
+    if (state === 'menu') return; const r = el('div', by?.isPlayer || v.driver ? 'mine' : ''), a = el('b', teamOf(by?.team ?? v.team).key, by?.name ?? ''), b = el('b', teamOf(v.team).key, v.name), m = el('i', '', 'destroyed'); r.append(...by ? [a, m, b] : [b, m]); line('feed', 5, r, 5000);
+    if (by?.isPlayer) { play('kill', 1); killT = .5; say(`${v.spec.label} destroyed: the ${TEAMS[v.team].name} army loses ${v.spec.cost}`); } else if (v.team === game.me && (v.driver || live())) say(`We lost a ${v.spec.noun}: ${v.spec.cost} reinforcements`);
+  },
   spawned(s) { yaw = s.yaw - Math.PI; pitch = -.06; }, over(win) { const g = game; setTimeout(() => { if (g === game) finish(win); }, 1200); },
 };
 
@@ -65,13 +72,15 @@ document.addEventListener('mousemove', e => { if (state !== 'play' || !locked())
 $('view').addEventListener('mousedown', e => { if (state !== 'play') return; if (!locked()) { lock(); return; } if (e.button === 0) { firing = true; clicked = true; } if (e.button === 2) aiming = true; });
 addEventListener('mouseup', e => { if (e.button === 0) firing = false; if (e.button === 2) aiming = false; });
 addEventListener('contextmenu', e => e.preventDefault()); addEventListener('blur', () => { keys.clear(); firing = aiming = false; });
-addEventListener('wheel', e => { if (state === 'play' && pl.alive) { const k = Object.keys(WEAPONS); swap(k[(k.indexOf(pl.weapon) + (e.deltaY > 0 ? 1 : k.length - 1)) % k.length]); } }, { passive: true });
+addEventListener('wheel', e => { if (state === 'play' && pl.alive && !pl.vehicle) { const k = Object.keys(WEAPONS); swap(k[(k.indexOf(pl.weapon) + (e.deltaY > 0 ? 1 : k.length - 1)) % k.length]); } }, { passive: true });
 const deploy = new DeployScreen(enter);
 addEventListener('keydown', e => {
   if (e.repeat) return; keys.add(e.code);
   if (e.code === 'KeyM') say(toggleMute() ? 'Sound off' : 'Sound on');
   if (state === 'deploy') { if (e.code === 'Escape') pause(); else deploy.key(e); return; }
   if (state !== 'play') return; if (['Space', 'Tab'].includes(e.code)) e.preventDefault(); if (e.code === 'Escape' && !locked()) { pause(); return; } if (!pl.alive) return;
+  if (e.code === 'KeyE' && game.fleet) { if (pl.vehicle) game.fleet.leave(); else game.fleet.enter(); return; }
+  if (pl.vehicle) { if (e.code === 'KeyF' && pl.vehicle.spec.squad && !game.fleet.squad(pl.vehicle)) say(pl.vehicle.squadT > 3 ? `The next squad needs ${Math.ceil(pl.vehicle.squadT)} more seconds` : pl.vehicle.plane ? 'No room to land here' : 'No room for a squad here'); return; }
   if (e.code === 'Digit1') swap('rifle'); if (e.code === 'Digit2') swap('sniper'); if (e.code === 'Digit3') swap('bazooka'); if (e.code === 'KeyR') reload(); if (e.code === 'KeyG') nade();
   if (e.code === 'KeyF') { say(game.toggleSquad() ? 'Squad: on me!' : 'Squad: take the objectives', TEAMS[game.me].key); play('click'); }
 });
@@ -91,7 +100,9 @@ function shoot() {
   recoil += w.recoil; shake = Math.max(shake, w.recoil * 5); if (a[0] <= 0) reload();
 }
 
+const io = { keys, aimPt, yaw: 0, pitch: 0, fire: false, aim: false };
 function updatePlayer(dt) {
+  if (pl.vehicle) { io.yaw = yaw; io.pitch = pitch; io.fire = firing || clicked; io.aim = aiming; game.fleet.cockpit.drive(pl.vehicle, io, dt); yaw = io.yaw; pitch = io.pitch; clicked = false; pl.speed = 0; return; }
   if (!pl.alive || pl.downT > 0) { clicked = false; return; } const run = keys.has('ShiftLeft') && !aiming && !firing;
   let f = (keys.has('KeyW') || keys.has('ArrowUp')) - (keys.has('KeyS') || keys.has('ArrowDown')), r = (keys.has('KeyD') || keys.has('ArrowRight')) - (keys.has('KeyA') || keys.has('ArrowLeft'));
   const l = Math.hypot(f, r) || 1, sp = (run && f > 0 ? 9 : aiming ? 3.4 : 6.2) * game.slowAt(pl.pos); f /= l; r /= l;
@@ -110,10 +121,11 @@ function updateCamera(dt, t) {
     const c = world.level.menuCamera(t), p = camera.position.set(...c.position).multiplyScalar(S); camera.fov = c.fov; camera.updateProjectionMatrix(); camera.lookAt(look.set(...c.lookAt).multiplyScalar(S));
     p.y = Math.max(p.y, field.heightNear(p.x, p.z, p.y) + 1.5); pl.m.up.visible = true; pl.m.legs.forEach(l => l.visible = true); right.set(1, 0, 0); return;
   }
-  const scope = aiming && pl.weapon === 'sniper' && pl.alive && pl.reloadT <= 0, wantF = aiming && pl.alive ? WEAPONS[pl.weapon].zoom : keys.has('ShiftLeft') && pl.speed > 7 ? 76 : 70; fov += (wantF - fov) * Math.min(1, dt * 14); camera.fov = fov; camera.updateProjectionMatrix();
+  const ride = pl.vehicle, scope = !ride && aiming && pl.weapon === 'sniper' && pl.alive && pl.reloadT <= 0, wantF = ride ? ride.plane ? 76 : aiming && !ride.spec.guns[1] ? 45 : 70 : aiming && pl.alive ? WEAPONS[pl.weapon].zoom : keys.has('ShiftLeft') && pl.speed > 7 ? 76 : 70; fov += (wantF - fov) * Math.min(1, dt * 14); camera.fov = fov; camera.updateProjectionMatrix();
   const pt = clamp(pitch + recoil, -1.4, 1.4); aimDir.set(-Math.sin(yaw) * Math.cos(pt), Math.sin(pt), -Math.cos(yaw) * Math.cos(pt)); right.set(Math.cos(yaw), 0, -Math.sin(yaw));
   head.set(pl.pos.x, pl.pos.y + 1.85, pl.pos.z); let dist = pl.alive ? (aiming ? 2.3 : 4) : 6; const side = aiming ? .65 : .85;
-  if (scope) camPos.copy(head).addScaledVector(aimDir, .3);
+  if (ride) head.copy(game.fleet.cockpit.camera(ride, camPos, aimDir, aiming && !ride.plane && !ride.spec.guns[1]));
+  else if (scope) camPos.copy(head).addScaledVector(aimDir, .3);
   else {
     want.copy(right).multiplyScalar(side); const sl = field.ray(head, right, side + .3, .1); camPos.copy(head).addScaledVector(right, Math.max(0, Math.min(side, sl - .3)));
     look.copy(aimDir).negate(); const b = field.ray(camPos, look, dist + .4, .1); camPos.addScaledVector(look, Math.max(0, Math.min(dist, b - .35)));
@@ -123,7 +135,7 @@ function updateCamera(dt, t) {
   camera.position.copy(camPos); const near = camPos.distanceTo(head) < 1.3 && pl.alive; pl.m.up.visible = !near; pl.m.legs.forEach(l => l.visible = !near);
   camera.rotation.set(pt + (Math.random() - .5) * shake * .05, yaw + (Math.random() - .5) * shake * .05, 0, 'YXZ'); $('scope').hidden = !scope; $('cross').hidden = scope;
   // What the crosshair is on, ignoring anything between camera and player.
-  const start = camPos.clone().addScaledVector(aimDir, scope ? .1 : Math.max(.1, camPos.distanceTo(head))), w = field.ray(start, aimDir, 150, .15), h = game.raySoldiers(start, aimDir, w, game.me); aimPt.copy(start).addScaledVector(aimDir, h ? h.t : w); $('cross').classList.toggle('foe', !!h);
+  const start = camPos.clone().addScaledVector(aimDir, scope ? .1 : Math.max(.1, camPos.distanceTo(head))), w = field.ray(start, aimDir, 150, .15), h = game.raySoldiers(start, aimDir, w, game.me), hull = game.fleet?.ray(start, aimDir, h ? h.t : w, game.me); aimPt.copy(start).addScaledVector(aimDir, hull ? hull.t : h ? h.t : w); $('cross').classList.toggle('foe', !!(h || hull)); game.fleet?.cockpit.mark(ride);
 }
 
 // ---------------------------------------------------------------- dripping leaks
@@ -154,14 +166,16 @@ function takeSides(points = $('points')) {
 }
 const proj = V();
 function drawHud() {
-  const w = WEAPONS[pl.weapon], a = pl.ammo?.[pl.weapon]; if (!a) return;
+  const w = WEAPONS[pl.weapon], a = pl.ammo?.[pl.weapon]; if (!a) return; const ride = pl.vehicle, near = game.fleet && pl.alive && !ride && !pl.chute && game.fleet.nearby(pl);
   $('hp').style.transform = `scaleX(${clamp(pl.hp, 0, 100) / 100})`; $('hpn').textContent = Math.max(0, Math.ceil(pl.hp)); $('hud').classList.toggle('low', pl.hp < 35 && pl.alive);
   $('mag').textContent = pl.reloadT > 0 ? '··' : a[0]; $('res').textContent = a[1] === Infinity ? '∞' : a[1]; $('wname').textContent = pl.reloadT > 0 ? 'Reloading' : w.label; $('nades').textContent = pl.nades;
   document.querySelectorAll('#slots span').forEach(e => e.classList.toggle('on', e.dataset.w === pl.weapon));
+  $('hud').classList.toggle('riding', !!ride); $('keys').hidden = !ride; $('prompt').hidden = !near; if (near) $('prompt').textContent = `E  Get in the ${near.spec.noun}`;
+  if (ride) { const t = game.fleet.cockpit.words(ride); $('hp').style.transform = `scaleX(${clamp(t.hp, 0, 1)})`; $('hpn').textContent = Math.max(1, Math.ceil(t.hp * 100)); $('hud').classList.toggle('low', t.hp < .35); $('mag').textContent = t.mag; $('res').textContent = ''; $('wname').textContent = t.gun; const sign = t.help.join(); if ($('keys').dataset.k !== sign) { $('keys').dataset.k = sign; $('keys').replaceChildren(...t.help.map(([k, d]) => el('span', '', el('b', '', k), ' ' + d))); } $('squad').textContent = t.name + (t.squad ? `. ${t.squad}` : ''); } else $('squad').textContent = 'Squad on you';
   drawTally();
   $('cross').classList.toggle('hit', hitT > 0); $('cross').classList.toggle('kill', killT > 0); $('hurt').style.opacity = clamp(hurtT * 1.6, 0, .8);
   if (hurtT > 0 && hurtFrom) { const an = Math.atan2(hurtFrom.pos.x - pl.pos.x, hurtFrom.pos.z - pl.pos.z) - (yaw + Math.PI); $('hdir').style.transform = `rotate(${-an}rad)`; $('hdir').style.opacity = hurtT * 2; } else $('hdir').style.opacity = 0;
-  $('dead').hidden = pl.alive; $('squad').hidden = !game.squad;
+  $('dead').hidden = pl.alive; $('squad').hidden = !game.squad && !ride;
   for (const { p, a } of marks) {
     proj.set(p.x, p.y + 7, p.z).project(camera); const vis = proj.z < 1 && Math.abs(proj.x) < .97 && Math.abs(proj.y) < .95; a.style.display = vis ? '' : 'none'; if (!vis) continue; const far = chart.follows ? clamp((camera.position.distanceTo(proj.set(p.x, p.y + 7, p.z)) - 60) / 90, 0, 1) : 0; proj.project(camera);
     a.style.transform = `translate(${(proj.x * .5 + .5) * innerWidth}px,${(.5 - proj.y * .5) * innerHeight}px) translate(-50%,-50%) scale(${1 - far * .35})`; a.style.opacity = .88 - far * .4;
@@ -174,11 +188,13 @@ function drawTally() {
   for (const { p, a, b } of marks) { const c = teamOf(p.owner), hot = p.count.filter(Boolean).length > 1; for (const e of [a, b]) { e.style.setProperty('--c', c.hud); e.style.setProperty('--k', p.cap * 100 + '%'); e.style.setProperty('--kc', teamOf(p.side).hud); e.classList.toggle('hot', hot); e.classList.toggle('full', p.owner >= 0 && p.cap >= 1); e.firstChild.dataset.s = c.shape; } }
 }
 let spotI = 0; // Enemies in anyone's view show on the map; check one per frame.
-function spot() { const { me, size } = game, i = spotI = (spotI + 1) % (game.soldiers.length - size), e = game.soldiers[i < me * size ? i : i + size]; if (e.alive && game.soldiers.some(s => s.team === me && s.alive && (s.target === e || s.isPlayer && s.pos.distanceTo(e.pos) < 45 && game.sees(s, e)))) e.spot = game.time; }
+function spot() {
+  const F = game.fleet; if (F) { const all = [...game.soldiers, ...F.list], e = all[spotI = (spotI + 1) % all.length]; if (e.alive && !e.vehicle && e.team !== game.me && (game.soldiers.some(s => s.team === game.me && s.alive && (s.target === e || s.isPlayer && s.pos.distanceTo(e.pos) < 45 && game.sees(s, e))) || F.list.some(v => v.team === game.me && (v.target === e || v.driver && v.pos.distanceTo(e.pos) < 60 && F.sees(v, e))))) e.spot = game.time; return; }
+  const { me, size } = game, i = spotI = (spotI + 1) % (game.soldiers.length - size), e = game.soldiers[i < me * size ? i : i + size]; if (e.alive && game.soldiers.some(s => s.team === me && s.alive && (s.target === e || s.isPlayer && s.pos.distanceTo(e.pos) < 45 && game.sees(s, e)))) e.spot = game.time; }
 /** With more than two sides in the field, a pale arrow floats over everyone on yours. */
 let arrows = null; const am = new THREE.Matrix4();
-function setupArrows() { arrows = null; if (game.teams < 3) return; arrows = new THREE.InstancedMesh(new THREE.ConeGeometry(.17, .3, 4).rotateX(Math.PI), new THREE.MeshBasicMaterial({ toneMapped: false }), game.size); arrows.frustumCulled = false; world.scene.add(arrows); }
-function drawArrows() { if (!arrows) return; let n = 0; if (live()) for (const s of game.soldiers) if (s.team === game.me && s.alive && !s.isPlayer) arrows.setMatrixAt(n++, am.makeTranslation(s.pos.x, s.pos.y + 2.35, s.pos.z)); arrows.count = n; arrows.instanceMatrix.needsUpdate = true; }
+function setupArrows() { arrows = null; if (game.teams < 3) return; arrows = new THREE.InstancedMesh(new THREE.ConeGeometry(.17, .3, 4).rotateX(Math.PI), new THREE.MeshBasicMaterial({ toneMapped: false }), game.size + 40); arrows.frustumCulled = false; world.scene.add(arrows); }
+function drawArrows() { if (!arrows) return; let n = 0; if (live()) for (const s of game.soldiers) if (s.team === game.me && s.alive && !s.isPlayer) { if (n < game.size + 28) arrows.setMatrixAt(n++, am.makeTranslation(s.pos.x, s.pos.y + 2.35, s.pos.z)); } if (game.fleet && live()) for (const v of game.fleet.list) if (v.team === game.me && !v.driver) arrows.setMatrixAt(n++, am.makeTranslation(v.pos.x, v.pos.y + v.spec.h + .7, v.pos.z)); arrows.count = n; arrows.instanceMatrix.needsUpdate = true; }
 
 // ---------------------------------------------------------------- screens
 function show(name) { for (const s of ['menu', 'pause', 'over', 'deploy']) $(s).hidden = s !== name; $('hud').hidden = !!name && name !== 'pause' && name !== 'deploy'; document.body.classList.toggle('playing', !name); document.body.classList.toggle('choosing', name === 'deploy' || name === 'pause' && back === 'deploy'); }
@@ -190,7 +206,7 @@ async function start() {
 /** Open the deploy screen. The state changes first, or giving the mouse back would count as leaving the game. */
 function choose(title, text) { state = 'deploy'; keys.clear(); firing = clicked = aiming = false; $('scope').hidden = true; $('dead').hidden = true; show('deploy'); if (locked()) document.exitPointerLock(); drawTally(); deploy.open(title, text); }
 /** The player's soldier goes in, at a flag or at the base. */
-function enter(p) { const first = opening; if (!game.deploy(p)) return; opening = false; state = 'play'; show(null); lock(); if (first) say(game.teams > 2 ? 'Take the flags before the others do' : fill('Hold the flags. Drain the {foe} army’s reinforcements', game.me), TEAMS[game.me].key); else if (deploy.lost && deploy.choice !== deploy.wish) say(deploy.lost); deploy.lost = ''; }
+function enter(p, ride) { const first = opening; if (!(ride ? game.fleet.deploy(ride.kind, ride.yard) : game.deploy(p))) { if (ride) deploy.note('Something blocks that building. Try again or pick another.'); return; } opening = false; state = 'play'; show(null); lock(); if (first) say(game.teams > 2 ? 'Take the flags before the others do' : fill('Hold the flags. Drain the {foe} army’s reinforcements', game.me), TEAMS[game.me].key); else if (!ride && deploy.lost && deploy.choice !== deploy.wish) say(deploy.lost); deploy.lost = ''; }
 function pause() { back = state; state = 'paused'; keys.clear(); firing = aiming = false; show('pause'); }
 function resume() { initAudio(); state = back; if (back === 'deploy') { show('deploy'); deploy.layout(); $('dgo').focus({ preventScroll: true }); } else { show(null); lock(); } }
 function leave() { game.reset(false); state = 'menu'; back = 'play'; opening = false; $('scope').hidden = true; show('menu'); $('levels').querySelector(':checked')?.focus(); }
@@ -200,7 +216,7 @@ function finish(win) {
   state = 'over'; back = 'play'; if (locked()) document.exitPointerLock(); $('scope').hidden = true; show('over'); [$('result').textContent, $('resline').textContent] = world.level.text[win ? 'win' : 'lose'].map(s => fill(s, game.me)); play(win ? 'good' : 'bad');
   $('standing').hidden = game.teams < 3; const rank = [...game.sides].sort((a, b) => game.outAt[b] - game.outAt[a] || game.tickets[b] - game.tickets[a] || game.own[b] - game.own[a]), clockOf = t => `${t / 60 | 0}:${String(t % 60 | 0).padStart(2, '0')}`;
   $('standing').replaceChildren(...rank.map(t => { const badge = el('span', 'emblem'); badge.dataset.s = TEAMS[t].shape; return el('li', TEAMS[t].key + (t === game.me ? ' me' : ''), badge, el('b', '', TEAMS[t].name), el('span', '', game.live[t] ? `${game.tickets[t]} left, ${game.own[t]} ${game.own[t] === 1 ? 'flag' : 'flags'}` : `out after ${clockOf(game.outAt[t])}`)); }));
-  const top = [...game.soldiers].sort((a, b) => b.kills - a.kills || a.deaths - b.deaths), rows = top.slice(0, 6); if (!rows.includes(pl)) rows.push(pl);
+  const top = game.soldiers.filter(s => !s.extra).sort((a, b) => b.kills - a.kills || a.deaths - b.deaths), rows = top.slice(0, 6); if (!rows.includes(pl)) rows.push(pl);
   $('score').replaceChildren(...rows.map(s => { const r = document.createElement('tr'); r.className = TEAMS[s.team].key + (s.isPlayer ? ' me' : ''); for (const v of [top.indexOf(s) + 1, s.name, s.kills, s.deaths]) { const c = document.createElement('td'); c.textContent = v; r.append(c); } return r; }));
 }
 $('menu').onsubmit = e => { e.preventDefault(); start(); };
@@ -229,7 +245,7 @@ const chips = TEAMS.map((t, i) => {
 function describe() {
   const { hint, sides = 2, size = 12, homes } = card(), me = side(); chips.forEach(({ e, r, room }, i) => { e.hidden = r.disabled = i >= sides; r.checked = i === me; room.textContent = homes?.[i] ?? ''; });
   missing.hidden = army === me; missing.textContent = `No ${TEAMS[army].name} army in this level. You are with ${TEAMS[me].name}.`; $('play').dataset.team = TEAMS[me].key; if (!$('play').disabled) busy(false);
-  $('hint').textContent = hint; $('count').textContent = sides > 2 ? `${sides * size} plastic soldiers in ${['', '', '', 'three', 'four'][sides]} armies. Pick a place to fight over.` : `${sides * size} plastic soldiers. Pick a place to fight over.`;
+  $('hint').textContent = hint; $('evk').hidden = !card().vehicles; $('count').textContent = sides > 2 ? `${sides * size} plastic soldiers in ${['', '', '', 'three', 'four'][sides]} armies. Pick a place to fight over.` : `${sides * size} plastic soldiers. Pick a place to fight over.`;
   $('rule').textContent = sides > 2 ? 'Stand by a flag to capture it. Every melted soldier costs a reinforcement, every side with fewer flags than the leader keeps losing more, and a side with none left is out.' : 'Stand by a flag to capture it. The side holding fewer flags loses reinforcements, and so does every melted soldier.';
 }
 /** Make this the loaded level. Resolves to false when it failed or another level was asked for meanwhile. */
@@ -248,7 +264,7 @@ async function loadLevel(id) {
 function unload() { if (!world) return; game.dispose(); arrows = null; world.dispose(); renderer.renderLists.dispose(); world = game = pl = fx = field = chart = null; drops = []; marks = []; }
 function busy(on) { $('play').disabled = on; $('play').textContent = on ? 'Setting up the room…' : `Join the ${TEAMS[side()].name} army`; }
 /** Leave out what this camera cannot see. */
-function view(cam) { world.cull(cam); if (world.plan) for (const s of game.soldiers) s.m.body.visible = world.plan.shows(s.pos.x, s.pos.z); }
+function view(cam) { world.cull(cam); if (world.plan) for (const s of game.soldiers) s.m.body.visible = world.plan.shows(s.pos.x, s.pos.z); if (world.plan && game.fleet) for (const v of game.fleet.list) { const { x, z } = v.pos, w = v.spec.w; v.m.visible = world.plan.shows(x, z) || world.plan.shows(x + w, z) || world.plan.shows(x - w, z) || world.plan.shows(x, z + w) || world.plan.shows(x, z - w); } }
 /** Once a level is up, its card shows a real picture of it. */
 function takePhoto() {
   const c = world.level.thumbCamera, t = thumbs[photo], g = t.getContext('2d'), v = renderer.domElement, ar = t.width / t.height; photo = null;
@@ -291,6 +307,8 @@ if (new URLSearchParams(location.search).has('debug')) window.__game = {
   /** Load a level by id, as picking its card does. */
   load(id) { picked = id; const i = $('levels').querySelector(`[value="${id}"]`); if (i) i.checked = true; show('menu'); state = 'menu'; back = 'play'; opening = false; describe(); return loadLevel(id); },
   freeCam, hideSoldiers(on) { game.troops.visible = fx.group.visible = !on; }, hideProps(on) { game.props.visible = !on; }, hideHud(on) { document.body.classList.toggle('bare', on); },
+  /** Sites of war factories and airports: what is wrong with them. */
+  sites() { return game.fleet?.report() ?? []; },
   /** Distance from each base to each flag, in units; null means no way there. */
   routes() { return game.points.map(p => ({ id: p.id, y: +(p.y / S).toFixed(2), room: p.cells.length, from: game.base.map(b => { const d = b.map(c => p.flow.dist[c]); return !d.length || Math.max(...d) > 1e8 ? null : Math.round(Math.min(...d)); }) })); },
 };

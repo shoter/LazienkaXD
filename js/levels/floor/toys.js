@@ -14,8 +14,8 @@ export function toys(kit) {
   const board = (a, b, w, t, mat, more) => { const dx = b[0] - a[0], dy = b[1] - a[1], dz = b[2] - a[2], flat = Math.hypot(dx, dz), l = Math.hypot(flat, dy); kit.place({ x: a[0], y: a[1], z: a[2], ry: Math.atan2(dx, dz), rx: -Math.atan2(dy, flat) }, () => { kit.box(-w / 2, -t, 0, w / 2, 0, l, mat); more?.(l); }); };
   return {
     P, board,
-    /** Cardboard ramp with strips of tape for small boots. */
-    ramp: (a, b, w = .21) => board(a, b, w, .012, card(kit), l => { const n = Math.round(l / .085); for (let i = 1; i < n; i++) kit.box(-w / 2 + .006, 0, l * i / n, w / 2 - .006, .0022, l * i / n + .012, tape, TINY); }),
+    /** Cardboard ramp with strips of tape for small boots. kerb: height of folded-up edges, so that vehicles come from the front only. */
+    ramp: (a, b, w = .21, kerb = 0) => board(a, b, w, .012, card(kit), l => { const n = Math.round(l / .085); for (let i = 1; i < n; i++) kit.box(-w / 2 + .006, 0, l * i / n, w / 2 - .006, .0022, l * i / n + .012, tape, TINY); if (kerb) for (const s of [-1, 1]) kit.box(Math.min(s * w / 2, s * (w / 2 + .012)), -.012, 0, Math.max(s * w / 2, s * (w / 2 + .012)), kerb, l, card(kit)); }),
     /** Wooden rule with a mark every centimetre. */
     ruler: (a, b, w = .17, wood = 0xd9b06a) => board(a, b, w, .01, P(wood), l => { for (let i = 1; i * .01 < l; i++) { const q = i % 10 ? i % 5 ? .012 : .02 : .032; for (const s of [-1, 1]) kit.box(Math.min(s * w / 2, s * (w / 2 - q)), 0, i * .01 - .0007, Math.max(s * w / 2, s * (w / 2 - q)), .0008, i * .01 + .0007, dark, TINY); } kit.box(-.001, 0, 0, .001, .0008, l, P(0x963c28), TINY); }),
     /** Wall of toy bricks, n long; one colour per course from the ground up. */

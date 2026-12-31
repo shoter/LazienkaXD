@@ -3,7 +3,7 @@ import * as THREE from 'three';
 import { S, DECO, SHELL } from '../../kit.js';
 import { TOP, roof, laminate, casing } from './common.js';
 
-const L0 = -3.89, L1 = -3.49, R = -2.59, STEP = -3.79, DOOR = -2.41, END = -6.4, FRONT = -5.0, GROUND = { as: 'ground' }, slope = roof(END, -1), MATT = { rough: .85 }, PLASTIC = { rough: .4 };
+const L0 = -3.89, L1 = -3.49, R = -2.59, STEP = -3.79, DOOR = -2.41, END = -6.4, FRONT = -5.46, GROUND = { as: 'ground' }, slope = roof(END, -1), MATT = { rough: .85 }, PLASTIC = { rough: .4 };
 
 export default {
   id: 'storage', name: 'Storage', bounds: [[L0, STEP, R, DOOR], [L1, END, R, STEP]], ceiling: TOP, ceilingAt: slope, ambient: .5, lamps: [{ x: -2.95, y: 2.28, z: -4.45, color: 0xf1f4f2, power: .85, reach: 2.2 }, { x: -3.2, y: 2.2, z: -2.7, color: 0xffe2b8, power: .5, reach: 2 }],
@@ -31,7 +31,7 @@ export default {
       });
     };
     stack(-3.765, -2.54, .12, .2, 'wwwk'); stack(-3.765, -2.785, .12, .21, 'www'); stack(-3.77, -3.665, .118, .2, 'wwww'); stack(-3.62, -3.7, .085, .16, 'ww');
-    stack(L1 + .125, -4.76, .115, .2, 'wwww'); stack(L1 + .125, -5.02, .12, .21, 'wywwyw');
+    stack(L1 + .125, -4.76, .115, .2, 'wwww'); stack(L1 + .125, -5.02, .12, .21, 'wywwyw'); stack(L1 + .125, -5.27, .115, .2, 'wwyw');
     // what stands on them: flat box, open carton, kettle, tin, extinguisher, canister
     kit.block(-3.755, .8, -2.54, .2, .085, .25, p(0x8fb2bd), .06, .003); kit.block(-3.77, .885, -2.53, .09, .17, .12, carton, .15, .002); kit.place({ x: -3.725, y: 1.055, z: -2.53, rz: -.9 }, () => kit.box(0, 0, -.055, .07, .003, .055, carton, DECO));
     const red = p(0xc11d1f, { rough: .25 }); { const x = -3.765, z = -2.785, b = .63; kit.cyl([x, b, z], [x, b + .02, z], .078, black, undefined, 22); kit.cyl([x, b + .02, z], [x, b + .2, z], .076, red, undefined, 22, .058); kit.cyl([x, b + .2, z], [x, b + .215, z], .058, red, undefined, 22, .04); tube([[x + .058, b + .19, z + .02], [x + .11, b + .18, z + .04], [x + .118, b + .1, z + .045], [x + .078, b + .045, z + .03]], .011, red, 18); }
@@ -51,8 +51,8 @@ export default {
     lean(-4.42, -3.84, .11, 1.05, .018, dark, .06); lean(-4.4, -3.9, .135, .82, .013, p(0x6b8f68), .09); lean(-4.32, -3.86, .155, .66, .016, p(0x8c918f, { rough: .3 }), .115); lean(-4.2, -3.94, .172, .5, .014, p(0xa9aeab, { rough: .3 }), .14);
 
     // ---- laminate: a film-wrapped roll, two opened packs and loose boards
-    kit.place({ x: -2.93, z: -3.42, ry: -.07 }, () => {
-      const film = p(0x6f6156, { rough: .3 }), teal = p(0x6f9c9c), blue = p(0x4a9fc6, { rough: .35 }); kit.cyl([-.165, .062, -.52], [-.165, .062, .5], .062, film, undefined, 20); for (const z of [-.3, 0, .28]) kit.hoop(-.165, .062, z, .001, .001, film, DECO, 4, 3); kit.cyl([-.165, .062, .5], [-.165, .062, .502], .028, p(0x3a2f27), DECO, 14); kit.blocker(-.22, 0, -.52, -.11, .124, .5);
+    kit.place({ x: -2.87, z: -3.36, ry: 0 }, () => {
+      const film = p(0x6f6156, { rough: .3 }), up = .118, teal = p(0x6f9c9c), blue = p(0x4a9fc6, { rough: .35 }); kit.cyl([-.03, up + .062, -.52], [-.03, up + .062, .5], .062, film, undefined, 20); kit.cyl([-.03, up + .062, .5], [-.03, up + .062, .502], .028, p(0x3a2f27), DECO, 14); // the roll lies on the packs, so that vehicles get past
       kit.box(-.1, 0, -.56, .1, .1, .62, teal); kit.box(-.096, .1, -.555, .096, .112, .615, planks); kit.box(.103, 0, -.6, .27, .06, .7, teal); kit.box(.105, .06, -.595, .268, .072, .695, planks); kit.box(-.098, .1125, -.55, .06, .114, -.25, blue, DECO); kit.box(-.07, .1142, -.5, .03, .1147, -.42, white, DECO);
       kit.block(.02, .112, .06, .075, .01, .95, planks, .03, .002, DECO); kit.block(.14, .118, .1, .15, .01, 1.1, planks, .1, .002, DECO); kit.block(.17, .13, -.12, .15, .01, .8, planks, -.12, .002, DECO); kit.block(.2, .142, .2, .09, .009, .62, planks, .24, .002, DECO);
       kit.blocker(-.1, 0, -.56, .27, .14, .62);
@@ -67,8 +67,8 @@ export default {
     kit.cyl([-2.7, 0, -2.56], [-2.615, 1.38, -2.6], .016, grey, DECO, 12); kit.cyl([-2.66, .9, -2.578], [-2.615, 1.42, -2.601], .022, p(0xc9cccd, { rough: .3, metal: .2 }), DECO, 12); kit.cyl([-2.614, 1.4, -2.6], [-2.604, 1.56, -2.605], .025, black, DECO, 12); kit.cyl([-2.73, 0, -2.52], [-2.61, 1.25, -2.54], .013, p(0x9db4c4, PLASTIC), DECO, 12);
     kit.place({ x: -2.74, z: -2.47, rz: -.07 }, () => { kit.box(0, 0, -.045, .02, 1.32, .035, p(0xa88f70)); kit.box(.03, 0, -.04, .045, 1.15, .04, dark); }); kit.blocker(-2.75, 0, -2.64, R, 1.2, DOOR);
 
-    // ---- drying rack: wires only, soldiers run through under it
-    { const w = (a, b, r = .0055) => kit.cyl(a, b, r, black, DECO, 8), x0 = -3.12, x1 = -2.66, z0 = -4.62, z1 = -3.98, t = .84;
+    // ---- drying rack over the packs: wires only
+    { const w = (a, b, r = .0055) => kit.cyl(a, b, r, black, DECO, 8), x0 = -2.99, x1 = -2.62, z0 = -3.9, z1 = -3.26, t = .84;
       for (const x of [x0, x1]) { w([x, 0, z0 + .1], [x, 1.1, z0]); w([x, t, z0 + .04], [x, t - .03, z1]); w([x, t - .02, z1 - .2], [x, .02, z1 + .02]); } w([x0, 1.1, z0], [x1, 1.1, z0]); w([x0, t - .03, z1], [x1, t - .03, z1], .007); w([x0, t, z0 + .04], [x1, t, z0 + .04]); w([x0, .06, z1 + .015], [x1, .06, z1 + .015]); w([x0, .06, z0 + .09], [x1, .06, z0 + .09]);
       for (let i = 1; i < 8; i++) { const x = x0 + (x1 - x0) * i / 8; w([x, t, z0 + .04], [x, t - .03, z1], .003); } }
 
@@ -81,13 +81,13 @@ export default {
     box(-3.1, .6, FRONT - .24, .4, .02, .46, carton); // open carton with folders
     { const x0 = -3.27, x1 = -2.93, z0 = FRONT - .34, z1 = FRONT - .02, b = .62, h = .24; kit.box(x0, b, z0, x1, b + h, z0 + .01, carton); kit.box(x0, b, z1 - .01, x1, b + h, z1, carton); kit.box(x0, b, z0, x0 + .01, b + h, z1, carton); kit.box(x1 - .01, b, z0, x1, b + h, z1, carton); kit.box(x0 + .01, b, z0 + .01, x1 - .01, b + .16, z1 - .01, brown); const F = [0xe8e8e4, 0x3f6f8d, 0xd9d8d2, 0x5d7f62, 0xe8e8e4, 0xb9b3a4]; F.forEach((c, i) => kit.box(x0 + .03 + i * .046, b + .16, z0 + .05, x0 + .065 + i * .046, b + .25 + (i % 3) * .012, z1 - .04, p(c), DECO)); kit.place({ x: (x0 + x1) / 2, y: b + h, z: z1, rx: 1.1 }, () => kit.box(-.165, 0, 0, .165, .003, .12, carton, DECO)); }
     kit.place({ x: -3.1, y: .9, z: FRONT - .24, rz: .1, rx: -.14 }, () => { const shell = p(0xa89c89, { rough: .35 }), rib = p(0xb6aa97, { rough: .35 }); kit.block(0, 0, 0, .56, .46, .22, shell, 0, .035); for (let i = 0; i < 7; i++) kit.block(0, .04 + i * .057, .1, .5, .032, .03, rib, 0, .012, DECO, 2); kit.block(.285, .15, 0, .03, .16, .07, black, 0, .01, DECO, 2); });
-    kit.place({ x: -3.2, y: 1.4, z: FRONT - .25, rz: .06, ry: .1 }, () => { box(0, 0, 0, .3, .13, .22, p(0xd8d8d4)); kit.box(-.151, .045, .06, .151, .075, .1115, p(0xb28a5c), DECO); }); const bag = p(0x34383e, { rough: .22 }); sack(-2.99, 1.49, FRONT - .18, .15, .12, .1, bag); sack(-2.93, 1.6, FRONT - .25, .09, .1, .09, bag);
-    for (let i = 0; i < 5; i++) { const y = i * .272, d = (kit.rnd() - .5) * .014; box(-2.755 + d, y, FRONT - .19, .32, .268, .36, p(i % 2 ? 0xd9d9d5 : 0xcfd0cc)); kit.box(-2.9 + d, y + .2, FRONT - .009, -2.61 + d, y + .204, FRONT - .0085, p(0x9b9d9b), DECO); }
-    box(-2.76, 1.36, FRONT - .19, .3, .14, .34, carton); box(-2.755, 1.5, FRONT - .2, .31, .13, .3, carton, .05); kit.box(-2.8, 1.545, FRONT - .05, -2.72, 1.565, FRONT - .04, p(0x574330), DECO); sack(-2.77, 1.69, FRONT - .2, .17, .075, .14, p(0x1d1f23, { rough: .25 })); sack(-2.88, 1.66, FRONT - .16, .07, .05, .08, p(0x6b6350));
-    box(-3.12, 0, -5.62, .7, 1.25, .5, carton); box(-2.78, 0, -5.62, .34, 1.3, .44, p(0xcfd0cc)); box(-3.05, 0, -6.12, .85, 1.0, .45, carton);
-    kit.blocker(L1, 0, END, R, 2.4, FRONT - .36); kit.blocker(-3.3, 0, FRONT - .4, R, 1.4, FRONT - .03); kit.blocker(L1, 0, -5.45, -3.2, 1.3, -5.0); kit.blocker(L1, 0, -5.1, -3.42, .8, -4.65);
+    kit.place({ x: -3.2, y: 1.4, z: FRONT - .25, rz: .06, ry: .1 }, () => { box(0, 0, 0, .3, .13, .22, p(0xd8d8d4)); kit.box(-.151, .045, .06, .151, .075, .1115, p(0xb28a5c), DECO); }); const bag = p(0x34383e, { rough: .22 }); sack(-2.99, 1.49, FRONT - .18, .15, .12, .1, bag); sack(-2.92, 1.49, FRONT - .12, .08, .08, .07, bag);
+    for (let i = 0; i < 4; i++) { const y = i * .272, d = (kit.rnd() - .5) * .014; box(-2.755 + d, y, FRONT - .19, .32, .268, .36, p(i % 2 ? 0xd9d9d5 : 0xcfd0cc)); kit.box(-2.9 + d, y + .2, FRONT - .009, -2.61 + d, y + .204, FRONT - .0085, p(0x9b9d9b), DECO); }
+    box(-2.76, 1.088, FRONT - .19, .3, .14, .34, carton); box(-2.755, 1.228, FRONT - .2, .31, .13, .3, carton, .05); kit.box(-2.8, 1.273, FRONT - .05, -2.72, 1.293, FRONT - .04, p(0x574330), DECO); sack(-2.77, 1.418, FRONT - .2, .17, .075, .14, p(0x1d1f23, { rough: .25 })); sack(-2.88, 1.39, FRONT - .16, .07, .05, .08, p(0x6b6350));
+    box(-3.12, 0, -5.8, .7, 1.0, .3, carton); box(-2.78, 0, -5.9, .34, 1.0, .3, p(0xcfd0cc)); box(-3.05, 0, -6.12, .85, 1.0, .45, carton);
+    kit.blocker(L1, 0, END, R, 2.4, FRONT - .36); kit.blocker(-3.3, 0, FRONT - .4, R, 1.4, FRONT - .03); kit.blocker(L1, 0, -5.6, -3.27, 1.3, -5.0); kit.blocker(L1, 0, -5.9, -3.2, 1.6, -5.55); kit.blocker(L1, 0, -5.1, -3.42, .8, -4.65);
 
-    kit.blocker(-2.78, 0, -4.0, R, .14, -2.9); kit.blocker(L0, 0, STEP, -3.78, .6, DOOR); kit.blocker(L0, 0, STEP, -3.84, 2.4, DOOR); // no slots between the goods and the walls
+    kit.blocker(-2.78, 0, -3.9, R, .14, -2.8); kit.blocker(L0, 0, STEP, -3.78, .6, DOOR); kit.blocker(L0, 0, STEP, -3.84, 2.4, DOOR); // no slots between the goods and the walls
 
     // ---- cable on the floor, sockets by the door
     tube([[-2.86, .006, -2.72], [-3.0, .006, -2.62], [-2.95, .006, -2.5], [-3.12, .012, -2.47], [-3.28, .006, -2.56], [-3.45, .006, -2.5], [-3.56, .006, -2.43]], .005, p(0x2f6673, PLASTIC), 60); tube([[-2.78, .006, -2.62], [-2.9, .006, -2.55], [-3.2, .006, -2.49], [-3.4, .006, -2.44], [-3.5, .006, -2.415]], .005, p(0x2f6673, PLASTIC), 50);

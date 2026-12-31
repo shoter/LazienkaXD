@@ -23,7 +23,8 @@
   <div id="feed"></div>
   <canvas id="map"></canvas>
   <div id="vitals"><span id="squad" hidden>Squad on you</span><strong id="hpn"></strong><div class="bar"><i id="hp"></i></div></div>
-  <div id="gun"><div><strong id="mag"></strong><span id="res"></span></div><p id="wname"></p><p id="slots"><span data-w="rifle">1 M16</span><span data-w="sniper">2 Sniper</span><span data-w="bazooka">3 Bazooka</span><span>G Grenade ×<b id="nades"></b></span></p></div>
+  <div id="gun"><div><strong id="mag"></strong><span id="res"></span></div><p id="wname"></p><p id="keys" hidden></p><p id="slots"><span data-w="rifle">1 M16</span><span data-w="sniper">2 Sniper</span><span data-w="bazooka">3 Bazooka</span><span>G Grenade ×<b id="nades"></b></span></p></div>
+  <p id="prompt" hidden></p>
   <div id="dead" hidden><h2 id="deadby"></h2></div>
 </div>
 
@@ -41,6 +42,7 @@
   <dl>
     <div><dt>WASD</dt><dd>Move</dd></div><div><dt>Shift</dt><dd>Sprint</dd></div><div><dt>Space</dt><dd>Jump</dd></div><div><dt>Mouse</dt><dd>Aim, fire, right to zoom</dd></div>
     <div><dt>1 2 3</dt><dd>Weapons</dd></div><div><dt>R</dt><dd>Reload</dd></div><div><dt>G</dt><dd>Grenade</dd></div><div><dt>F</dt><dd>Call squad to you</dd></div>
+    <div id="evk" hidden><dt>E</dt><dd>Enter or leave a vehicle</dd></div>
   </dl>
   <p class="how" id="rule"></p>
 </form></main>
@@ -50,6 +52,7 @@
   <div id="dside">
     <h2 id="dtitle"></h2><p id="dline" class="tagline"></p>
     <div id="dlist" role="group" aria-label="Where to deploy"></div>
+    <div id="drides" role="group" aria-label="Vehicles" hidden></div><p id="drule" hidden></p>
     <p id="dnote" role="status"></p>
     <button id="dgo" class="go"></button>
     <p class="how"><b>Enter</b> or <b>Space</b> deploys. Pick with the mouse, the arrow keys, a flag’s letter, or <b>0</b> for the base. <b>Esc</b> pauses.</p>

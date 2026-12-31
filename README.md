@@ -38,6 +38,16 @@ The menu offers green and tan in the bathroom and the attic, and green, tan, blu
 
 Each army has a shape as well as a colour: green disc, tan square, blue shield, red diamond. A hollow disc is nobody's flag.
 
+## Vehicles
+
+On the whole floor, the first flag of each army comes with a war factory and an airport; the storage room has a war factory and the bathroom an airport. A building works for whoever holds its flag and starts its clock again when it changes hands.
+
+- Every minute each building sends out one random vehicle that its army still lacks. An army has at most 2 jeeps, 1 tank, 1 APC, 3 fighters, 1 bomber and 1 paratrooper transport. More buildings mean faster replacement, not higher limits.
+- You can take any vehicle yourself on the deploy screen, from a building your army holds. If the army already has all of that type, a random one that the computer drives makes room, at no cost.
+- Losing a vehicle costs reinforcements: jeep 3, fighter 4, APC 5, bomber and transport 6, tank 8.
+- The APC and the transport bring a squad of five once a minute, the transport on parachutes. These soldiers do not come back and cost nothing.
+- Rockets, shells and bombs hurt everything. Rifles and machine guns do little to armour and some damage to jeeps and planes. A plane that touches a wall is turned away and loses a little health.
+
 ## Controls
 
 | Input | Action |
@@ -46,6 +56,10 @@ Each army has a shape as well as a colour: green disc, tan square, blue shield, 
 | Mouse, left, right | Aim, fire, zoom |
 | 1 2 3 or wheel | M16, sniper, bazooka |
 | R, G, F, M | Reload, grenade, call squad, mute |
+| E | Enter or leave a vehicle; bail out of a plane |
+| In a jeep, tank or APC | WASD drives, the mouse aims, left fires, right zooms (tank: machine gun), F lets the APC's squad out |
+| In a plane | The mouse steers, W and S change speed, A and D turn, Space climbs, Shift dives, left fires or drops a bomb, F drops the squad |
+| Deploy map: 1 to 6 | Take a vehicle; the same key again picks another building |
 | Deploy map: mouse, arrows, a flag's letter, 0; Enter or Space | Pick a flag or the base; go in |
 | Esc | Pause; leave the battle to change level |
 
@@ -61,8 +75,9 @@ Each army has a shape as well as a colour: green disc, tan square, blue shield, 
 - `js/nav.js` walk graph with a node per walkable surface, and precomputed routes to each flag, plus ways off surfaces no ramp serves
 - `js/game.js` rules, weapons, AI and the robot vacuum (tuning constants are at the top)
 - `js/map.js` the minimap and the picture for the deploy screen; `js/deploy.js` the deploy screen
+- `js/vehicles/` vehicles and their buildings: `specs.js` speeds, armour, weapons, limits and costs; `fleet.js` production, damage, squads; `drive.js` and `ground.js` driving; `sky.js` and `air.js` flying; `cockpit.js` the player's controls and camera; `bases.js` puts the buildings into a level; `models.js`, `modelkit.js` and `model-*.js` the shapes
 - `js/main.js` input, camera, HUD, level selection and render loop
 - `js/soldiers.js`, `js/fx.js`, `js/audio.js` models, particles, synthesised sound
 - `vendor/` three.js r180 (MIT)
 
-Add `?debug` to the URL to expose `window.__game`: `load(id)`, `routes()`, `freeCam({ position, lookAt, fov })` in metres, `hideSoldiers`, `hideProps`, `hideHud`.
+Add `?debug` to the URL to expose `window.__game`: `load(id)`, `routes()`, `sites()` (what is wrong with the sites of war factories and airports), `freeCam({ position, lookAt, fov })` in metres, `hideSoldiers`, `hideProps`, `hideHud`.

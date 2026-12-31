@@ -27,6 +27,10 @@ export function play(name, vol = 1, pan = 0) {
     case 'mg': burst(d, 'bandpass', 1700 * r, 400, .11, .9); tone(d, 'square', 130 * r, 50, .06, .25); break;
     case 'sniper': burst(d, 'lowpass', 5000, 300, .45, 1); tone(d, 'triangle', 260, 40, .2, .8); break;
     case 'rocket': burst(d, 'bandpass', 500, 1800, .5, .8); break;
+    case 'cannon': burst(d, 'lowpass', 2600, 90, .5, 1.5); tone(d, 'sine', 150, 34, .35, 1.2); break;
+    case 'bomb': tone(d, 'sine', 1500, 420, .8, .22); break;
+    case 'motor': burst(d, 'lowpass', 260 * r, 160, .3, .5, 2); tone(d, 'sawtooth', 62 * r, 58, .28, .1); break;
+    case 'prop': burst(d, 'bandpass', 210 * r, 190, .3, .5, 3); tone(d, 'sawtooth', 96 * r, 94, .28, .09); break;
     case 'boom': burst(d, 'lowpass', 1500, 60, .9, 1.6); tone(d, 'sine', 110, 28, .6, 1.4); break;
     case 'click': tone(d, 'square', 900, 500, .03, .25); break;
     case 'reload': tone(d, 'square', 500, 300, .04, .2); tone(d, 'square', 700, 900, .04, .2, .14); break;

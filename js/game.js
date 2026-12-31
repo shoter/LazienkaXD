@@ -24,7 +24,7 @@ const PLAIN = { err: 1.1 }; // aim of the player's own side, and of everyone whi
 
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z), rand = (a, b) => a + Math.random() * (b - a), pick = a => a[Math.random() * a.length | 0];
 const INF = 1e6, gauss = () => (Math.random() + Math.random() + Math.random() - 1.5) * 1.15;
-const tmp = V(), tmp2 = V();
+const tmp = V(), tmp2 = V(), step = { x: 0, z: 0 };
 
 export class Game {
   /** world: what buildStage() returns. Everything about the room comes from there. */
@@ -57,10 +57,11 @@ export class Game {
       const kind = KINDS[i], m = makeSoldier(t, kind); this.troops.add(m.root);
       this.soldiers.push({ team: t, i, kind, name: '', m, pos: V(), vel: V(), yaw: 0, pitch: 0, hp: 100, alive: false, isPlayer: false, walk: 0, kills: 0, deaths: 0, gait: 0 });
     }
-    this.rover = this.makeRover(); this.player = this.soldiers[0]; this.flags(); this.makePickups(); this.reset(false);
+    this.rover = this.makeRover(); this.player = this.soldiers[0]; this.flags(); this.makePickups(); this.fleet = world.Fleet ? new world.Fleet(this) : null; this.reset(false);
   }
   /** withPlayer: the first soldier of side `team` becomes the player's and stays out of the battle until deploy() puts it in. */
   reset(withPlayer, team = this.me) {
+    this.fleet?.reset(); // first: squads leave the list of soldiers
     this.me = team; this.player = this.soldiers[team * this.size];
     const zero = () => this.sides.map(() => 0); this.tickets = this.sides.map(() => this.startTickets); this.live = this.sides.map(() => true); this.own = zero(); this.bleed = zero(); this.winner = -1; this.outAt = this.sides.map(() => Infinity);
     this.time = 0; this.over = false; this.leakStage = 0; this.squad = false; this.hurtT = 0; this.order = []; this.orderT = 20;
@@ -115,7 +116,7 @@ export class Game {
     return best;
   }
   /** Pictures on the flags that are not in use right now would be missed when the scene is cleared. */
-  dispose() { for (const t of Object.values(this.emblems || {})) t.dispose(); }
+  dispose() { for (const t of Object.values(this.emblems || {})) t.dispose(); this.fleet?.dispose(); }
   /** Where the computer brings a soldier back. */
   reinforce(s) {
     const own = this.points.filter(p => this.canSpawn(p, s.team) && !this.soldiers.some(e => e.alive && e.team !== s.team && Math.hypot(e.pos.x - p.x, e.pos.z - p.z) < 12)); if (!own.length || Math.random() >= .75) return null;
@@ -131,7 +132,7 @@ export class Game {
     at ??= first ? null : this.reinforce(s); let cells = (s.isPlayer ? at?.near : at?.cells) ?? this.base[s.team]; if (!cells.length) cells = this.base[s.team];
     const c = s.isPlayer || this.teams > 2 && !first ? this.cover(cells, s.team) : pick(cells), { cellX, cellY, cellZ } = this.nav, f = this.field; const inside = (v, lo, hi) => Math.max(.5 + lo, Math.min(hi - .5, v + rand(-.3, .3))); s.pos.set(inside(cellX(c), f.x0, f.x1), cellY(c), inside(cellZ(c), f.z0, f.z1)); s.pos.y = f.height(s.pos.x, s.pos.z, cellY(c) + STEP); s.vel.set(0, 0, 0);
     s.hp = 100; s.alive = true; s.downT = s.safeT = 0; s.yaw = at && s.isPlayer ? this.outlook(c, s.team) ?? this.facing[s.team] : this.facing[s.team]; s.pitch = 0; s.grounded = true; s.born = this.time; s.hurtT = -9;
-    s.target = null; s.goal = null; s.think = rand(0, .4); s.shotT = 0; s.burst = 0; s.goalT = 0; s.strafe = 0; s.strafeT = 0; s.stuck = 0; s.sideT = 0; s.escN = -1; s.escT = 0; s.nadeT = rand(6, 16); s.wander = null; s.seen = 0;
+    s.target = null; s.goal = null; s.think = rand(0, .4); s.shotT = 0; s.burst = 0; s.goalT = 0; s.strafe = 0; s.strafeT = 0; s.stuck = 0; s.sideT = 0; s.escN = -1; s.escT = 0; s.nadeT = rand(6, 16); s.wander = null; s.seen = 0; s.vehicle = s.chute = null;
     const m = s.m; m.root.visible = true; m.body.rotation.set(0, 0, 0); m.body.position.set(0, 0, 0); m.body.scale.set(1, 1, 1);
     if (s.isPlayer) { s.weapon = 'rifle'; s.ammo = {}; for (const k in WEAPONS) s.ammo[k] = [WEAPONS[k].mag, WEAPONS[k].reserve]; s.nades = 3; s.reloadT = 0; m.setKind('rifle'); this.hooks.spawned?.(s); } else m.setKind(s.kind);
   }
@@ -142,15 +143,15 @@ export class Game {
   }
   sound(name, p, vol = 1) { const d = p.distanceTo(this.listener); const r = this.listenRight; play(name, vol / (1 + d * d * .006), r ? tmp.copy(p).sub(this.listener).dot(r) / (d + 2) : 0); }
   damage(s, amt, by, dir, head) {
-    if (!s.alive || this.over) return;
+    if (!s.alive || this.over || s.vehicle) return;
     if (s.isPlayer) amt *= this.diff.dmg; if (this.time - s.born < 1.5) return;
     s.hp -= amt; s.hurtT = this.time; this.fx.emit(s.pos.x, s.pos.y + 1.1, s.pos.z, 4, TEAMS[s.team].flag, 4, .07, .5);
     if (s.isPlayer) this.hooks.hurt?.(by); if (by?.isPlayer) this.hooks.hit?.(s.hp <= 0, head);
-    if (!s.isPlayer && by && by.team !== s.team && !s.target) { s.target = by; s.seen = 0; }
+    if (!s.isPlayer && by && by.team !== s.team && !s.target) { s.target = by.vehicle ?? by; s.seen = 0; }
     if (s.hp > 0) return;
     s.alive = false; s.deadT = 0; s.deaths++; s.fall = rand(-1, 1); s.fallDir = Math.random() < .7 ? -1 : 1;
     if (by && by !== s && by.team !== s.team) by.kills++;
-    this.tickets[s.team] = Math.max(0, this.tickets[s.team] - 1);
+    if (!s.extra) this.tickets[s.team] = Math.max(0, this.tickets[s.team] - 1);
     this.fx.emit(s.pos.x, s.pos.y + 1, s.pos.z, 12, TEAMS[s.team].flag, 6, .11, .9); if (s.isPlayer) s.m.setKind(s.weapon);
     this.hooks.kill?.(by, s, head);
   }
@@ -164,7 +165,7 @@ export class Game {
     const nx = p.x + vx * dt, nz = p.z + vz * dt, ox = Math.sign(vx) * .38, oz = Math.sign(vz) * .38;
     if (vx) { if (!blocked(nx, p.z) && !blocked(nx + ox, p.z)) p.x = nx; else hit = true; }
     if (vz) { if (!blocked(p.x, nz) && !blocked(p.x, nz + oz)) p.z = nz; else hit = true; }
-    const g = height(p.x, p.z); s.vel.y -= G * dt; p.y += s.vel.y * dt;
+    const g = height(p.x, p.z); s.vel.y -= G * dt; if (s.chute) s.vel.y = Math.max(s.vel.y, -5.2); p.y += s.vel.y * dt;
     if (s.vel.y > 0) { const c = f.headroom(p.x, p.z, top) - BODY; if (p.y > c) { p.y = Math.max(g, c); s.vel.y = 0; } } // bumped the head
     if (p.y <= g || (s.grounded && s.vel.y <= 0 && p.y - g < .5)) {
       if (s.vel.y < -9) this.sound('step', p, 1); p.y = p.y < g - .3 ? Math.min(g, p.y + 9 * dt + .05) : g; s.vel.y = 0; s.grounded = true;
@@ -182,16 +183,17 @@ export class Game {
   raySoldiers(o, d, max, team) {
     let best = null, bt = max;
     for (const s of this.soldiers) {
-      if (!s.alive || s.team === team) continue;
+      if (!s.alive || s.team === team || s.vehicle) continue;
       const rx = s.pos.x - o.x, rz = s.pos.z - o.z, hh = d.x * d.x + d.z * d.z; const t = hh > 1e-5 ? (rx * d.x + rz * d.z) / hh : 0; if (t < 0 || t > bt + .5) continue;
       const mx = o.x + d.x * t - s.pos.x, mz = o.z + d.z * t - s.pos.z, y = o.y + d.y * t - s.pos.y; if (y < 0 || y > 1.85) continue;
       const r = y > 1.42 ? .24 : HIT_R; if (mx * mx + mz * mz > r * r) continue; if (t < bt) { bt = t; best = { s, t, head: y > 1.42 }; }
     }
     return best;
   }
-  hitscan(s, from, dir, dmg, range) {
-    const w = this.field.ray(from, dir, this.rayRover(from, dir, range)), h = this.raySoldiers(from, dir, w, s.team), t = h ? h.t : w, end = from.clone().addScaledVector(dir, t);
-    this.fx.tracer(from, end); if (h) this.damage(h.s, dmg * (h.head ? 2 : 1), s, dir, h.head); else if (w < range) this.fx.emit(end.x, end.y, end.z, 3, 0xd8dcd8, 3, .06, .35);
+  /** type: what it does to armour, see js/vehicles/specs.js. */
+  hitscan(s, from, dir, dmg, range, type = 'bullet') {
+    const w = this.field.ray(from, dir, this.rayRover(from, dir, range)), h0 = this.raySoldiers(from, dir, w, s.team), hull = this.fleet?.ray(from, dir, h0 ? h0.t : w, s.team), h = hull ? null : h0, t = hull ? hull.t : h ? h.t : w, end = from.clone().addScaledVector(dir, t);
+    this.fx.tracer(from, end); if (hull) this.fleet.hurt(hull.v, dmg, s, type); else if (h) this.damage(h.s, dmg * (h.head ? 2 : 1), s, dir, h.head); else if (w < range) this.fx.emit(end.x, end.y, end.z, 3, 0xd8dcd8, 3, .06, .35);
   }
   rocket(s, from, dir, dmg) {
     const mesh = new THREE.Mesh(Game.rg ||= keep(new THREE.ConeGeometry(.12, .6, 10).rotateX(Math.PI / 2)), Game.rm ||= keep(new THREE.MeshStandardMaterial({ color: 0x4b5030, roughness: .5 }))); mesh.position.copy(from); mesh.quaternion.setFromUnitVectors(V(0, 0, 1), dir); this.troops.add(mesh);
@@ -201,10 +203,10 @@ export class Game {
     const mesh = new THREE.Mesh(Game.gg ||= keep(new THREE.SphereGeometry(.16, 12, 10).scale(1, 1.25, 1)), Game.rm ||= keep(new THREE.MeshStandardMaterial({ color: 0x4b5030, roughness: .5 }))); mesh.position.copy(from); mesh.castShadow = true; this.troops.add(mesh);
     this.shots.push({ type: 'nade', mesh, vel, life: 2.1, by: s, dmg: 105 });
   }
-  explode(p, by, dmg) {
-    const R = 5; this.fx.blast(p.x, p.y, p.z, R * .7); this.sound('boom', p, 1.4); this.hooks.shake?.(p);
+  explode(p, by, dmg, R = 5) {
+    this.fx.blast(p.x, p.y, p.z, R * .7); this.sound('boom', p, 1.4); this.hooks.shake?.(p); this.fleet?.blast(p, by, dmg, R);
     for (const s of this.soldiers) {
-      if (!s.alive || (s.team === by.team && s !== by)) continue; tmp2.set(s.pos.x, s.pos.y + .9, s.pos.z); const d = tmp2.distanceTo(p); if (d > R || this.field.slabBetween(p, tmp2)) continue; // a tabletop shields what is under it
+      if (!s.alive || s.vehicle || (s.team === by.team && s !== by)) continue; tmp2.set(s.pos.x, s.pos.y + .9, s.pos.z); const d = tmp2.distanceTo(p); if (d > R || this.field.slabBetween(p, tmp2)) continue; // a tabletop shields what is under it
       this.damage(s, dmg * Math.min(1, 1.25 - d / R) * (s === by ? .5 : 1), by, null); s.vel.y = Math.max(s.vel.y, 6 * (1 - d / R)); s.grounded = false;
     }
   }
@@ -213,7 +215,8 @@ export class Game {
     for (const s of [...this.shots]) {
       s.life -= dt; const p = s.mesh.position, sp = s.vel.length(); let boom = s.life <= 0;
       if (s.type === 'rocket') {
-        tmp.copy(s.vel).divideScalar(sp); const o = p.clone(), d = tmp.clone(), w = this.field.ray(o, d, this.rayRover(o, d, sp * dt + .2), .1), h = this.raySoldiers(o, d, w, s.by.team);
+        tmp.copy(s.vel).divideScalar(sp); const o = p.clone(), d = tmp.clone(), w = this.field.ray(o, d, this.rayRover(o, d, sp * dt + .2), .1), h = this.raySoldiers(o, d, w, s.by.team) ?? this.fleet?.ray(o, d, w, s.by.team);
+        if (this.fleet && !h) for (const v of this.fleet.list) if (v.plane && v.team !== s.by.team && this.fleet.gap(v, p) < 1.5) boom = true; // goes off beside a plane
         if (h || w < sp * dt + .2) { p.addScaledVector(d, h ? h.t : w); boom = true; } else p.addScaledVector(s.vel, dt); this.fx.emit(p.x, p.y, p.z, 1, 0xd8d4c8, .6, .14, .5, .3, -1);
       } else {
         s.vel.y -= G * .8 * dt; const n = p.clone().addScaledVector(s.vel, dt);
@@ -250,7 +253,7 @@ export class Game {
       if ((v.humT = (v.humT || 0) - dt) <= 0) { v.humT = .3; this.sound('hum', tmp2.set(v.x, 1, v.z)); }
     } else if (!this.over && (v.wait -= dt) <= 0) { v.on = true; this.hooks.leak?.(v.text); }
     for (const s of this.soldiers) {
-      if (!s.alive || s.pos.y > v.height - .3) continue; const x = s.pos.x - v.x, z = s.pos.z - v.z, d = Math.hypot(x, z) || 1, gap = v.r + HIT_R - d; if (gap <= 0) continue;
+      if (!s.alive || s.vehicle || s.pos.y > v.height - .3) continue; const x = s.pos.x - v.x, z = s.pos.z - v.z, d = Math.hypot(x, z) || 1, gap = v.r + HIT_R - d; if (gap <= 0) continue;
       this.move(s, x / d * gap / dt, z / d * gap / dt, dt); if (!v.on || this.time < s.safeT) continue; // parked, or just after a hit, it only pushes
       const side = Math.sign(x * -v.dz + z * v.dx) || 1; s.downT = 1.1; s.safeT = this.time + 3; s.kx = v.dx * 3 - v.dz * side * 11; s.kz = v.dz * 3 + v.dx * side * 11; // off to the side, clear of its path
       s.vel.y = 8; s.grounded = false; this.sound('hurt', s.pos, 1.2); if (s.isPlayer) this.hooks.shake?.(s.pos); this.damage(s, v.damage, null);
@@ -289,13 +292,14 @@ export class Game {
     s.think -= dt; s.goalT -= dt; s.shotT -= dt; s.nadeT -= dt;
     if (s.think <= 0) {
       s.think = rand(.22, .42);
-      const c = []; for (const e of this.soldiers) if (e.alive && e.team !== s.team) { const d = e.pos.distanceTo(p); if (d < w.range) c.push([d + (e === s.target ? -4 : 0), e]); }
+      const c = []; for (const e of this.soldiers) if (e.alive && e.team !== s.team && !e.vehicle) { const d = e.pos.distanceTo(p); if (d < w.range) c.push([d + (e === s.target ? -4 : 0), e]); }
       c.sort((a, b) => a[0] - b[0]); let t = null; for (let i = 0; i < Math.min(this.teams > 2 ? 6 : 4, c.length); i++) if (this.sees(s, c[i][1])) { t = c[i][1]; break; }
+      if (this.fleet) t = this.armour(s, t, w.range);
       if (t !== s.target) { s.target = t; s.seen = 0; }
       const done = s.goal && s.goal.owner === s.team && s.goal.cap > .95 && !this.foes(s.goal, s.team);
       if (!s.goal || s.goalT <= 0 || (done && Math.random() < .12)) { s.goal = this.chooseGoal(s); s.goalT = rand(14, 26); s.wander = null; }
     }
-    let mx = 0, mz = 0, speed = 5.2; const t = s.target?.alive ? s.target : null;
+    let mx = 0, mz = 0, speed = 5.2; const t = s.target?.alive && !s.target.vehicle ? s.target : null;
     const follow = s.follow && this.squad && this.followFlow && this.followFlow.dist[cellAt(p.x, p.z, p.y)] < this.nav.INF, inPoint = s.goal && Math.hypot(p.x - s.goal.x, p.z - s.goal.z) < s.goal.hold && Math.abs(p.y - s.goal.y) < 2.5;
     const flow = follow ? this.followFlow : s.goal?.flow; let travel = true;
     if (follow && p.distanceTo(this.player.pos) < 4.5) travel = false;
@@ -318,6 +322,7 @@ export class Game {
     if (v?.on && p.y < v.height) { const x = p.x - v.x, z = p.z - v.z, ahead = x * v.dx + z * v.dz, off = x * -v.dz + z * v.dx; if (ahead > -1 && ahead < 8 && Math.abs(off) < v.r + 1) { const q = Math.sign(off || 1) * 1.3; mx = mx * .4 - v.dz * q; mz = mz * .4 + v.dx * q; } }
     // Separation keeps squads from merging into one blob.
     for (const o of this.soldiers) if (o !== s && o.alive) { const dx = p.x - o.pos.x, dz = p.z - o.pos.z, d2 = dx * dx + dz * dz; if (d2 < 1.2 && d2 > 1e-4 && Math.abs(o.pos.y - p.y) < 1.5) { const k = .55 / Math.sqrt(d2); mx += dx * k; mz += dz * k; } }
+    if (this.fleet) { step.x = mx; step.z = mz; this.fleet.dodge(s, step); mx = step.x; mz = step.z; }
     if (s.sideT > 0) { s.sideT -= dt; const a = s.sideDir; const ox = mx; mx = mx * .3 - mz * a; mz = mz * .3 + ox * a; }
     const l = Math.hypot(mx, mz); if (l > 1) { mx /= l; mz /= l; } speed *= this.slowAt(p);
     const bx = p.x, bz = p.z; this.move(s, mx * speed, mz * speed, dt); const went = Math.hypot(p.x - bx, p.z - bz);
@@ -331,20 +336,26 @@ export class Game {
     let da = (wantYaw - s.yaw) % (Math.PI * 2); if (da > Math.PI) da -= Math.PI * 2; if (da < -Math.PI) da += Math.PI * 2; s.yaw += da * Math.min(1, dt * 9); s.pitch += (wantPitch - s.pitch) * Math.min(1, dt * 9);
     if (!t || s.seen < .45 || Math.abs(da) > .35) return;
     const d = p.distanceTo(t.pos);
-    if (s.nadeT <= 0 && d > 7 && d < 19 && t.pos.y - p.y < 4) {
+    if (s.nadeT <= 0 && !t.plane && d > 7 && d < 19 && t.pos.y - p.y < 4) {
       s.nadeT = rand(16, 30); const T = .95, from = this.eye(s, V()); this.grenade(s, from, V((t.pos.x - from.x) / T + gauss(), (t.pos.y - from.y) / T + G * .4 * T, (t.pos.z - from.z) / T + gauss())); return;
     }
     if (s.shotT <= 0) {
       if (w.rocket && d < 6.5) { s.shotT = .5; return; }
       if (s.burst <= 0) s.burst = w.burst; s.burst--; s.shotT = s.burst > 0 ? w.rate : w.pause * rand(.7, 1.4);
-      const from = this.muzzle(s), e = w.err * cfg.err * (t.isPlayer && t.speed > 4 ? 1.35 : 1), dir = V(t.pos.x, t.pos.y + (w.rocket ? .5 : 1.05), t.pos.z).sub(from).normalize(); dir.x += gauss() * e; dir.y += gauss() * e * .7; dir.z += gauss() * e; dir.normalize();
+      const from = this.muzzle(s), e = w.err * cfg.err * (t.isPlayer && t.speed > 4 ? 1.35 : 1), dir = V(t.pos.x, t.pos.y + (w.rocket ? .5 : 1.05), t.pos.z); if (t.veh && w.rocket) dir.addScaledVector(t.vel, d / 38); dir.sub(from).normalize(); dir.x += gauss() * e; dir.y += gauss() * e * .7; dir.z += gauss() * e; dir.normalize();
       if (w.rocket) this.rocket(s, from, dir, w.dmg); else { this.hitscan(s, from, dir, w.dmg, 70); this.sound(w.sound, p, .55); }
     }
   }
 
+  /** Whether a soldier would rather shoot at a vehicle: rockets are for those, and the others take on soft ones when nobody is about. */
+  armour(s, t, range) {
+    const rocket = s.kind === 'bazooka'; if (t && !rocket && !(s.kind === 'mg' && Math.random() < .3)) return t; const c = [];
+    for (const v of this.fleet.list) { if (v.team === s.team) continue; const d = v.pos.distanceTo(s.pos), soft = v.spec.armour.bullet > .15; if (d < (rocket ? 46 : range) && (rocket ? d > 6 : soft)) c.push([d * (v === s.target ? .6 : 1), v]); } c.sort((a, b) => a[0] - b[0]);
+    for (let i = 0; i < Math.min(3, c.length); i++) if (this.sees(s, c[i][1])) return c[i][1]; return t;
+  }
   toggleSquad() {
     this.squad = !this.squad; for (const s of this.soldiers) s.follow = false;
-    if (this.squad) this.soldiers.filter(s => s.team === this.me && s.alive && !s.isPlayer).sort((a, b) => a.pos.distanceTo(this.player.pos) - b.pos.distanceTo(this.player.pos)).slice(0, 4).forEach(s => s.follow = true);
+    if (this.squad) this.soldiers.filter(s => s.team === this.me && s.alive && !s.isPlayer && !s.chute).sort((a, b) => a.pos.distanceTo(this.player.pos) - b.pos.distanceTo(this.player.pos)).slice(0, 4).forEach(s => s.follow = true);
     this.followT = 0; return this.squad;
   }
 
@@ -354,14 +365,14 @@ export class Game {
     if (this.squad && pl.alive && (this.followT -= dt) <= 0) { this.followT = .6; this.followFlow = this.nav.flowTo(pl.pos.x, pl.pos.z, pl.pos.y, this.followFlow, 160); }
     for (const s of this.soldiers) {
       const down = s.alive && s.downT > 0; if (down) { s.downT -= dt; const k = Math.max(0, s.downT); this.move(s, s.kx * k, s.kz * k, dt); s.speed = 0; } // knocked over
-      if (s.alive) { if (!s.isPlayer) { if (!down) this.ai(s, dt); } else if (this.time - s.hurtT > 5 && s.hp < 100) s.hp = Math.min(100, s.hp + 9 * dt); }
-      else { s.deadT += dt; if (!s.isPlayer && !this.over && this.live[s.team] && s.deadT > this.delay(s)) this.spawn(s); } // the player comes back through deploy()
+      if (s.alive) { if (s.chute && !s.isPlayer) this.fleet.glide(s, dt); else if (!s.isPlayer) { if (!down) this.ai(s, dt); } else if (this.time - s.hurtT > 5 && s.hp < 100) s.hp = Math.min(100, s.hp + 9 * dt); }
+      else { s.deadT += dt; if (!s.isPlayer && !s.extra && !this.over && this.live[s.team] && s.deadT > this.delay(s)) this.spawn(s); } // the player comes back through deploy()
       this.animate(s, dt);
     }
-    this.orders(dt); this.updateRover(dt); this.updateShots(dt); this.updatePoints(dt);
+    this.orders(dt); this.updateRover(dt); this.updateShots(dt); if (!this.over) this.fleet?.update(dt); this.updatePoints(dt);
     for (const p of this.pickups) {
       if (p.wait > 0) { p.wait -= dt; p.g.visible = p.wait <= 0; continue; } p.g.visible = true; p.g.rotation.y += dt * 1.5; p.g.position.y = p.y + .8 + Math.sin(this.time * 2.5) * .12;
-      if (pl.isPlayer && pl.alive && Math.hypot(pl.pos.x - p.x, pl.pos.z - p.z) < 1.3 && Math.abs(pl.pos.y - p.y) < 2) {
+      if (pl.isPlayer && pl.alive && !pl.vehicle && Math.hypot(pl.pos.x - p.x, pl.pos.z - p.z) < 1.3 && Math.abs(pl.pos.y - p.y) < 2) {
         if (p.type === 'health') { if (pl.hp >= 100) continue; pl.hp = 100; } else { const a = pl.ammo; if (pl.nades >= 4 && a.sniper[1] >= 20 && a.bazooka[1] >= 5) continue; pl.nades = 4; a.sniper[1] = 20; a.bazooka[1] = 5; }
         p.wait = 25; play('pickup', .8); this.hooks.pickup?.(p.type);
       }
@@ -383,7 +394,8 @@ export class Game {
   updatePoints(dt) {
     const own = this.sides.map(() => 0);
     for (const p of this.points) {
-      p.count.fill(0); for (const s of this.soldiers) if (s.alive && Math.hypot(s.pos.x - p.x, s.pos.z - p.z) < p.r && Math.abs(s.pos.y - p.y) < 3) p.count[s.team]++;
+      p.count.fill(0); for (const s of this.soldiers) if (s.alive && !s.vehicle && Math.hypot(s.pos.x - p.x, s.pos.z - p.z) < p.r && Math.abs(s.pos.y - p.y) < 3) p.count[s.team]++;
+      if (this.fleet) for (const v of this.fleet.list) if (v.crew && !v.plane && Math.hypot(v.pos.x - p.x, v.pos.z - p.z) < p.r + 1 && Math.abs(v.pos.y - p.y) < 3) p.count[v.team]++; // a crew counts as one soldier
       let lead = 0, all = 0; for (const t of this.sides) { all += p.count[t]; if (p.count[t] > p.count[lead]) lead = t; }
       // The largest group works the flag with what it has over all others together; otherwise it is contested and stays as it is.
       const d = Math.min(3, 2 * p.count[lead] - all), k = d * .055 * 1.5 * dt;
@@ -409,6 +421,6 @@ export class Game {
   retire(t) {
     for (const s of this.soldiers) if (s.team === t && s.alive) { s.alive = false; s.deadT = 0; s.downT = 0; s.fall = rand(-1, 1); s.fallDir = pick([-1, 1]); this.fx.emit(s.pos.x, s.pos.y + 1, s.pos.z, 8, TEAMS[t].flag, 5, .1, .9); }
     for (const p of this.points) { if (p.owner === t) { p.owner = -1; this.paintFlag(p); } if (p.side === t) { p.side = -1; p.cap = 0; } }
-    this.hooks.out?.(t);
+    this.fleet?.retire(t); this.hooks.out?.(t);
   }
 }

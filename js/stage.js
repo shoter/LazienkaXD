@@ -25,13 +25,14 @@ export async function buildStage(level, environment, step = () => true) {
     for (const [i, room] of plan.rooms.entries()) { scene.add(room.group); if (room.build) kit.inRoom(room, (group, r) => keep(room.build(kit, group, r))); if (!await step((i + 1) / (plan.rooms.length + 2))) { discard(scene, live); return null; } }
     for (const d of plan.doors) scene.add(d.group);
   }
+  let bases = null, Fleet = null; if (level.bases) { const [b, f] = await Promise.all([import('./vehicles/bases.js'), import('./vehicles/fleet.js')]); bases = b.placeBases(level, kit, scene, plan); Fleet = f.Fleet; }
   if (level.build) keep(level.build(kit, scene, plan)); kit.finish(); if (plan && !await step(1)) { discard(scene, live); return null; }
   const rover = live.find(l => l.rover)?.rover; if (rover && rover.parent !== scene) scene.add(rover);
   const puddles = kit.puddles(level.puddles), hazards = (level.hazards || []).map(h => ({ slow: 1, dps: 0, ...h, x: h.x * S, y: (h.y || 0) * S, z: h.z * S, r: h.r * S }));
   const drips = (level.leaks?.drips || []).map(d => ({ x: d.x * S, z: d.z * S, top: d.top * S, floor: (d.floor ?? .0025) * S }));
   const f = kit.field, wide = Math.ceil(Math.max(f.x1 - f.x0, f.z1 - f.z0) / 2 + 5), to = new THREE.Vector3(); let dir = null;
   return {
-    level, scene, plan, field: kit.field, puddles, wet: [...puddles, ...hazards], drips, sun, rover,
+    level, scene, plan, field: kit.field, puddles, wet: [...puddles, ...hazards], drips, sun, rover, bases, Fleet,
     update(dt, t) { for (const l of live) l.update?.(dt, t); },
     /** Shadows follow a point closely in play, or cover the whole room. In a level made of rooms they fall away from the lamp of the room that point is in. */
     aimSun(at, eye) {
@@ -59,6 +60,7 @@ export async function buildStage(level, environment, step = () => true) {
 function discard(scene, live) {
   for (const l of live) l.dispose?.();
   scene.traverse(o => {
+    o.skeleton?.dispose();
     if (!o.geometry?.userData.keep) o.geometry?.dispose(); if (o.isInstancedMesh || o.isLight) o.dispose();
     for (const m of [o.material || []].flat()) if (!m.userData.keep) { for (const v of Object.values(m)) if (v?.isTexture) v.dispose(); m.dispose(); }
   });
