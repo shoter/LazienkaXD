@@ -34,6 +34,7 @@ export function play(name, vol = 1, pan = 0) {
     case 'kill': tone(d, 'triangle', 900, 900, .06, .4); tone(d, 'triangle', 1350, 1350, .1, .4, .07); break;
     case 'hurt': burst(d, 'lowpass', 900, 200, .12, .8); break;
     case 'drip': tone(d, 'sine', 500 * r, 1500 * r, .07, .5); burst(d, 'highpass', 2500, 5000, .09, .15); break;
+    case 'hum': burst(d, 'bandpass', 420 * r, 380, .42, .5, 3); tone(d, 'sawtooth', 118, 116, .4, .07); break;
     case 'step': burst(d, 'lowpass', 700 * r, 200, .05, .25); break;
     case 'pickup': [523, 659, 784].forEach((f, i) => tone(d, 'triangle', f, f, .1, .35, i * .06)); break;
     case 'good': [392, 523, 659].forEach((f, i) => tone(d, 'sawtooth', f, f, .16, .16, i * .11)); break;

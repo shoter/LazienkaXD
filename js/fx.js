@@ -1,10 +1,9 @@
 import * as THREE from 'three';
-import { height } from './world.js';
 const MAX = 700, m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler(), p3 = new THREE.Vector3(), s3 = new THREE.Vector3(), Z = new THREE.Vector3(0, 0, 1);
 
 export class FX {
-  constructor(scene) {
-    this.parts = []; this.head = 0;
+  constructor(parent, field) {
+    const scene = this.group = new THREE.Group(); parent.add(scene); this.field = field; this.parts = []; this.head = 0;
     this.inst = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(1, 0), new THREE.MeshStandardMaterial({ roughness: .5 }), MAX);
     this.inst.frustumCulled = false; const c = new THREE.Color(1, 1, 1); m4.makeScale(0, 0, 0);
     for (let i = 0; i < MAX; i++) { this.inst.setMatrixAt(i, m4); this.inst.setColorAt(i, c); this.parts.push({ life: 0 }); } scene.add(this.inst);
@@ -33,8 +32,9 @@ export class FX {
   update(dt) {
     let any = false;
     for (let i = 0; i < MAX; i++) {
-      const p = this.parts[i]; if (p.life <= 0) continue; any = true; p.life -= dt; p.vy -= p.grav * dt; p.x += p.vx * dt; p.y += p.vy * dt; p.z += p.vz * dt; p.r += dt * 8;
-      const g = height(p.x, p.z) + p.size * .5; if (p.y < g && p.vy < 0) { if (g - p.y > .7) { p.vx *= -.4; p.vz *= -.4; } else { p.y = g; p.vy *= -.35; p.vx *= .6; p.vz *= .6; } }
+      const p = this.parts[i]; if (p.life <= 0) continue; any = true; p.life -= dt; const y0 = p.y; p.vy -= p.grav * dt; p.x += p.vx * dt; p.y += p.vy * dt; p.z += p.vz * dt; p.r += dt * 8;
+      if (p.vy > 0 && p.y > this.field.headroom(p.x, p.z, y0)) { p.y = y0; p.vy *= -.35; }
+      const g = this.field.height(p.x, p.z, y0) + p.size * .5; if (p.y < g && p.vy < 0) { if (g - p.y > .7) { p.vx *= -.4; p.vz *= -.4; } else { p.y = g; p.vy *= -.35; p.vx *= .6; p.vz *= .6; } }
       const s = p.life <= 0 ? 0 : p.size * Math.min(1, p.life / p.max * 2); m4.compose(p3.set(p.x, p.y, p.z), q.setFromEuler(e.set(p.r, p.r * .7, 0)), s3.set(s, s, s)); this.inst.setMatrixAt(i, m4);
     }
     if (any) this.inst.instanceMatrix.needsUpdate = true;
