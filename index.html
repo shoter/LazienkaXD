@@ -1,0 +1,60 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>LazienkaXD</title>
+<meta name="description" content="Toy soldiers fight for a flooded bathroom. Green versus Tan, in your browser.">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%23f2c230'/%3E%3Cpath d='M5 19a11 11 0 0 1 22 0zM3 20h26v3H3z' fill='%23356b25'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="css/style.css">
+<script type="importmap">{"imports":{"three":"./vendor/three.module.min.js"}}</script>
+</head>
+<body>
+<canvas id="view"></canvas>
+<div id="boot">Unpacking soldiers…</div>
+
+<div id="scope" hidden></div>
+<div id="hud" hidden>
+  <div id="hurt"></div><div id="hdir"><i></i></div>
+  <div id="marks"></div>
+  <div id="cross"><i></i><i></i><i></i><i></i><b></b></div>
+  <header>
+    <div class="side green"><strong id="t0"></strong><div class="bar"><i id="b0"></i></div></div>
+    <div id="points"></div>
+    <div class="side tan"><div class="bar"><i id="b1"></i></div><strong id="t1"></strong></div>
+  </header>
+  <div id="log" aria-live="polite"></div>
+  <div id="feed"></div>
+  <canvas id="map"></canvas>
+  <div id="vitals"><span id="squad" hidden>Squad on you</span><strong id="hpn"></strong><div class="bar"><i id="hp"></i></div></div>
+  <div id="gun"><div><strong id="mag"></strong><span id="res"></span></div><p id="wname"></p><p id="slots"><span data-w="rifle">1 M16</span><span data-w="sniper">2 Sniper</span><span data-w="bazooka">3 Bazooka</span><span>G Grenade ×<b id="nades"></b></span></p></div>
+  <div id="dead" hidden><h2 id="deadby"></h2><p id="respawn"></p></div>
+</div>
+
+<main id="menu" class="card" hidden>
+  <div class="hole"></div>
+  <h1>Lazienka<em>XD</em></h1>
+  <p class="tagline">24 plastic soldiers. One flooded bathroom.</p>
+  <div class="diff" role="group" aria-label="Difficulty"><button data-diff="easy" aria-pressed="false">Easy</button><button data-diff="normal" aria-pressed="true">Normal</button><button data-diff="hard" aria-pressed="false">Hard</button></div>
+  <button id="play" class="go">Join the Green army</button>
+  <p id="touch" hidden>You need a mouse and keyboard to play. The battle behind this card runs without you.</p>
+  <dl>
+    <div><dt>WASD</dt><dd>Move</dd></div><div><dt>Shift</dt><dd>Sprint</dd></div><div><dt>Space</dt><dd>Jump</dd></div><div><dt>Mouse</dt><dd>Aim, fire, right to zoom</dd></div>
+    <div><dt>1 2 3</dt><dd>Weapons</dd></div><div><dt>R</dt><dd>Reload</dd></div><div><dt>G</dt><dd>Grenade</dd></div><div><dt>F</dt><dd>Call squad to you</dd></div>
+  </dl>
+  <p class="how">Stand by a flag to capture it. The side holding fewer flags loses reinforcements, and so does every melted soldier. Cardboard ramps lead up to the bathtub and the washing machine. Puddles slow you down.</p>
+</main>
+<section id="pause" class="card" hidden>
+  <div class="hole"></div><h2>Paused</h2>
+  <label>Mouse sensitivity <input id="sens" type="range" min="0.2" max="3" step="0.05"></label>
+  <button id="resume" class="go">Resume</button><button id="quit" class="plain">Leave battle</button><p class="how">M turns sound on or off.</p>
+</section>
+<section id="over" class="card" hidden>
+  <div class="hole"></div><h2 id="result"></h2><p class="tagline" id="resline"></p>
+  <table><thead><tr><th></th><th>Soldier</th><th>Kills</th><th>Deaths</th></tr></thead><tbody id="score"></tbody></table>
+  <button id="again" class="go">Fight again</button><button id="tomenu" class="plain">Main menu</button>
+</section>
+<noscript>This game needs JavaScript.</noscript>
+<script type="module" src="js/main.js"></script>
+</body>
+</html>
