@@ -16,21 +16,20 @@ const HC = .25, MIN_GAP = .3, MIN_THICK = .42; // MIN_THICK: rays advance .4 at 
 // so collision always matches what is drawn. A cell holds the ground (solid from there down) and up to
 // LAYERS raised slabs (bottom, top), lowest first, that leave the space beneath them open.
 export class Field {
-  constructor(hx, hz, ceilAt) {
-    this.hx = hx; this.hz = hz; this.cell = HC; this.w = Math.ceil(2 * hx / HC); this.d = Math.ceil(2 * hz / HC);
-    const n = this.w * this.d; this.data = new Float32Array(n);
-    this.lo = new Float32Array(n * LAYERS).fill(Infinity); this.hi = new Float32Array(n * LAYERS).fill(Infinity);
-    this.roof = new Float32Array(n); for (let i = 0; i < n; i++) this.roof[i] = ceilAt((i % this.w + .5) * HC - hx, (Math.floor(i / this.w) + .5) * HC - hz);
-    this.layered = false; this.raw = new Map();
+  constructor(x0, z0, x1, z1, ceilAt) {
+    Object.assign(this, { x0, z0, x1, z1, cell: HC, w: Math.ceil((x1 - x0) / HC), d: Math.ceil((z1 - z0) / HC) });
+    const n = this.w * this.d; this.data = new Float32Array(n); this.lo = this.hi = null; this.layers = 0; // room for slabs is made in finish(), when it is known how many lie above each other
+    this.roof = new Float32Array(n); if (ceilAt) for (let i = 0; i < n; i++) this.roof[i] = ceilAt((i % this.w + .5) * HC + x0, (Math.floor(i / this.w) + .5) * HC + z0);
+    this.layered = false; this.raw = new Map(); this.clip = 0; // clip: number of the room whose cells solids may change; 0 for all
   }
   scan(geo, visit) {
-    const { w, d, hx, hz } = this, p = geo.attributes.position, idx = geo.index, n = idx ? idx.count : p.count;
+    const { w, d, x0: ox, z0: oz, clip, mask } = this, p = geo.attributes.position, idx = geo.index, n = idx ? idx.count : p.count;
     const g = i => idx ? idx.getX(i) : i;
     for (let i = 0; i < n; i += 3) {
       const a = g(i), b = g(i + 1), c = g(i + 2);
-      const ax = (p.getX(a) + hx) / HC - .5, az = (p.getZ(a) + hz) / HC - .5, ay = p.getY(a);
-      const bx = (p.getX(b) + hx) / HC - .5, bz = (p.getZ(b) + hz) / HC - .5, by = p.getY(b);
-      const cx = (p.getX(c) + hx) / HC - .5, cz = (p.getZ(c) + hz) / HC - .5, cy = p.getY(c);
+      const ax = (p.getX(a) - ox) / HC - .5, az = (p.getZ(a) - oz) / HC - .5, ay = p.getY(a);
+      const bx = (p.getX(b) - ox) / HC - .5, bz = (p.getZ(b) - oz) / HC - .5, by = p.getY(b);
+      const cx = (p.getX(c) - ox) / HC - .5, cz = (p.getZ(c) - oz) / HC - .5, cy = p.getY(c);
       const den = (bz - cz) * (ax - cx) + (cx - bx) * (az - cz);
       if (Math.abs(den) < 1e-6) continue;
       const x0 = Math.max(0, Math.ceil(Math.min(ax, bx, cx))), x1 = Math.min(w - 1, Math.floor(Math.max(ax, bx, cx)));
@@ -39,6 +38,7 @@ export class Field {
         const u = ((bz - cz) * (x - cx) + (cx - bx) * (z - cz)) / den;
         const v = ((cz - az) * (x - cx) + (ax - cx) * (z - cz)) / den;
         if (u < -1e-4 || v < -1e-4 || u + v > 1.0001) continue;
+        if (clip && !this.owns(clip, mask[z * w + x])) continue;
         visit(z * w + x, u * ay + v * by + (1 - u - v) * cy);
       }
     }
@@ -53,33 +53,35 @@ export class Field {
   }
   /** Overwrite the ground in a rectangle, for hollows such as a sink. */
   carve(x0, z0, x1, z1, y) {
-    const i = v => Math.floor((v + this.hx) / HC), j = v => Math.floor((v + this.hz) / HC);
-    for (let b = j(z0); b <= j(z1); b++) for (let a = i(x0); a <= i(x1); a++) this.data[b * this.w + a] = y;
+    const i = v => Math.floor((v - this.x0) / HC), j = v => Math.floor((v - this.z0) / HC);
+    for (let b = j(z0); b <= j(z1); b++) for (let a = i(x0); a <= i(x1); a++) if (!this.clip || this.owns(this.clip, this.mask[b * this.w + a])) this.data[b * this.w + a] = y;
   }
   /** Fuse touching slabs, and slabs resting on the ground, then keep at most LAYERS per cell. */
   finish() {
+    const found = [];
     for (const [c, list] of this.raw) {
       const spans = [[-Infinity, this.data[c]]]; list.sort((a, b) => a[0] - b[0]);
       for (const [lo, hi] of list) { const l = Math.min(lo, hi - MIN_THICK), last = spans[spans.length - 1]; if (l - last[1] < MIN_GAP) last[1] = Math.max(last[1], hi); else spans.push([l, hi]); }
       while (spans.length > LAYERS + 1) { let k = 1; for (let i = 2; i < spans.length; i++) if (spans[i][0] - spans[i - 1][1] < spans[k][0] - spans[k - 1][1]) k = i; spans[k - 1][1] = spans[k][1]; spans.splice(k, 1); }
-      this.data[c] = spans[0][1]; for (let k = 1; k < spans.length; k++) { this.lo[c * LAYERS + k - 1] = spans[k][0]; this.hi[c * LAYERS + k - 1] = spans[k][1]; this.layered = true; }
+      this.data[c] = spans[0][1]; if (spans.length > 1) { found.push([c, spans]); this.layers = Math.max(this.layers, spans.length - 1); }
     }
-    this.raw = null;
+    this.raw = null; const L = this.layers; if (!L) return; this.layered = true; this.lo = new Float32Array(this.data.length * L).fill(Infinity); this.hi = new Float32Array(this.data.length * L).fill(Infinity);
+    for (const [c, spans] of found) for (let k = 1; k < spans.length; k++) { this.lo[c * L + k - 1] = spans[k][0]; this.hi[c * L + k - 1] = spans[k][1]; }
   }
 
   // Surface queries take y: the answer is the highest top at or below y, or the top of whatever solid y is inside.
   // For something standing at `feet`, pass feet + STEP. Without y they see the topmost surface, as from above.
-  index(x, z) { const i = Math.floor((x + this.hx) / HC), j = Math.floor((z + this.hz) / HC); return Math.min(this.d - 1, Math.max(0, j)) * this.w + Math.min(this.w - 1, Math.max(0, i)); }
+  index(x, z) { const i = Math.floor((x - this.x0) / HC), j = Math.floor((z - this.z0) / HC); return Math.min(this.d - 1, Math.max(0, j)) * this.w + Math.min(this.w - 1, Math.max(0, i)); }
   top(c, y) {
     let f = this.data[c]; if (!this.layered) return f;
-    for (let k = c * LAYERS, e = k + LAYERS; k < e && this.lo[k] < Infinity; k++) { if (this.hi[k] <= y || this.lo[k] < y) f = this.hi[k]; else break; }
+    for (let k = c * this.layers, e = k + this.layers; k < e && this.lo[k] < Infinity; k++) { if (this.hi[k] <= y || this.lo[k] < y) f = this.hi[k]; else break; }
     return f;
   }
   /** Surface of the single cell at x,z. */
   heightNear(x, z, y = Infinity) { return this.top(this.index(x, z), y); }
   /** Surface at x,z, smoothed across cells unless there is an edge. */
   height(x, z, y = Infinity) {
-    const fx = (x + this.hx) / HC - .5, fz = (z + this.hz) / HC - .5, i = Math.floor(fx), j = Math.floor(fz), w = this.w;
+    const fx = (x - this.x0) / HC - .5, fz = (z - this.z0) / HC - .5, i = Math.floor(fx), j = Math.floor(fz), w = this.w;
     const i0 = Math.min(w - 1, Math.max(0, i)), i1 = Math.min(w - 1, Math.max(0, i + 1)), j0 = Math.min(this.d - 1, Math.max(0, j)) * w, j1 = Math.min(this.d - 1, Math.max(0, j + 1)) * w;
     const a = this.top(j0 + i0, y), b = this.top(j0 + i1, y), c = this.top(j1 + i0, y), d = this.top(j1 + i1, y);
     if (Math.max(a, b, c, d) - Math.min(a, b, c, d) > .6) return this.heightNear(x, z, y);
@@ -89,15 +91,15 @@ export class Field {
   /** Underside of the first solid above the surface that height(x, z, y) returns, or the ceiling. */
   headroom(x, z, y) {
     const c = this.index(x, z);
-    if (this.layered) for (let k = c * LAYERS, e = k + LAYERS; k < e && this.lo[k] < Infinity; k++) if (this.hi[k] > y && this.lo[k] >= y) return Math.min(this.lo[k], this.roof[c]);
+    if (this.layered) for (let k = c * this.layers, e = k + this.layers; k < e && this.lo[k] < Infinity; k++) if (this.hi[k] > y && this.lo[k] >= y) return Math.min(this.lo[k], this.roof[c]);
     return this.roof[c];
   }
   solid(x, y, z) {
-    if (x < -this.hx || x > this.hx || z < -this.hz || z > this.hz) return true;
+    if (x < this.x0 || x > this.x1 || z < this.z0 || z > this.z1) return true;
     const c = this.index(x, z); if (y < this.data[c] || y > this.roof[c]) return true;
     return this.layered && this.inSlab(c, y);
   }
-  inSlab(c, y) { for (let k = c * LAYERS, e = k + LAYERS; k < e && this.lo[k] < y; k++) if (y < this.hi[k]) return true; return false; }
+  inSlab(c, y) { for (let k = c * this.layers, e = k + this.layers; k < e && this.lo[k] < y; k++) if (y < this.hi[k]) return true; return false; }
   /** Distance along the ray to the first solid surface, or max. */
   ray(o, d, max, step = .2) {
     for (let t = step; t < max; t += step) if (this.solid(o.x + d.x * t, o.y + d.y * t, o.z + d.z * t)) {
@@ -114,19 +116,28 @@ export class Field {
     return false;
   }
 }
+/** Where to cut a ceiling line of height h(t) between a and b: every 25 cm, and exactly where it bends, so that wall, flat part and slope share their edges. */
+function bends(a, b, h) {
+  const n = Math.ceil((b - a) / .25), step = (b - a) / n, e = step * .01, out = [a];
+  for (let k = 0; k < n; k++) {
+    const p = a + step * k, q = p + step, l = h(p + e), r = h(q - e), sl = (h(p + 2 * e) - l) / e, sr = (r - h(q - 2 * e)) / e, t = Math.abs(sl - sr) < 1e-3 ? -1 : (r - sr * (q - e) - l + sl * (p + e)) / (sl - sr);
+    if (t > p + e && t < q - e) out.push(t); out.push(k === n - 1 ? b : q);
+  }
+  return out;
+}
 
 // ---------------------------------------------------------------- builder
 /** Options for add(): DECO is drawn but not solid, SHELL also casts no shadow (walls, ceiling, window). */
 export const DECO = { solid: false }, SHELL = { solid: false, cast: false };
 
 export class Kit {
-  constructor(level, scene) {
-    this.scene = scene; this.hx = level.halfX * S; this.hz = level.halfZ * S;
-    const { ceiling, ceilingAt } = level;
-    this.field = new Field(this.hx, this.hz, ceilingAt ? (x, z) => Math.min(ceiling, ceilingAt(x / S, z / S)) * S : () => ceiling * S);
+  /** plan: the floor plan of a level made of rooms, see rooms.js. */
+  constructor(level, scene, plan = null) {
+    this.scene = scene; this.plan = plan; const { ceiling, ceilingAt, halfX, halfZ } = level, [x0, z0, x1, z1] = plan?.bounds ?? [-halfX, -halfZ, halfX, halfZ];
+    this.field = new Field(x0 * S, z0 * S, x1 * S, z1 * S, plan ? null : ceilingAt ? (x, z) => Math.min(ceiling, ceilingAt(x / S, z / S)) * S : () => ceiling * S); plan?.carve(this.field);
     this.cast = true; // whether meshes throw a sun shadow unless the call says otherwise
     this.as = 'ground'; // what solid meshes count as unless the call says otherwise: 'ground' or 'slab'
-    this.batches = new Map(); this.letters = {}; this.seed = 7; this.frame = null; this.paints = { mats: {}, cells: {}, n: 0, tex: null };
+    this.batches = new Map(); this.sites = [[scene, this.batches, null]]; this.room = null; this.letters = {}; this.seed = 7; this.frame = null; this.paints = { mats: {}, cells: {}, n: 0, tex: null };
   }
 
   // ---------------------------------------------------------------- materials
@@ -186,6 +197,14 @@ export class Kit {
     const outer = this.frame, m = new THREE.Matrix4().compose(new THREE.Vector3(x, y, z).multiplyScalar(S), new THREE.Quaternion().setFromEuler(new THREE.Euler(rx, ry, rz, 'YXZ')), new THREE.Vector3(k, k, k));
     this.frame = outer ? outer.clone().multiply(m) : m; fn(); this.frame = outer;
   }
+  /**
+   * Everything fn adds belongs to a room or doorway of the plan: it is written in the room's own metres, is drawn only while
+   * the room is in sight, and is solid only inside the room. kit.as, kit.cast and the random numbers start afresh.
+   */
+  inRoom(r, fn) {
+    if (this.room) throw new Error('A room inside a room'); const { batches, frame, as, cast, seed } = this; this.sites.push([r.group, this.batches = new Map(), r]);
+    Object.assign(this, { room: r, frame: null, as: r.door ? 'ground' : 'slab', cast: true, seed: 7 }); this.field.clip = r.door ? 0 : r.n; fn(r.local, r); this.field.clip = 0; Object.assign(this, { room: null, batches, frame, as, cast, seed });
+  }
   /** Add a geometry that is already in game units. Static geometry is batched by material. */
   add(geo, mat, { solid = true, cast = this.cast, as = this.as } = {}) {
     const { swatch } = mat; if (swatch) mat = mat.mat;
@@ -196,7 +215,7 @@ export class Kit {
     if (!g.attributes.uv) g.setAttribute('uv', new THREE.BufferAttribute(new Float32Array(g.attributes.position.count * 2), 2));
     if (swatch) { const uv = g.attributes.uv; for (let i = 0; i < uv.count; i++) uv.setXY(i, ...swatch); }
     if (mat.userData.uv) this.worldUV(g, ...mat.userData.uv);
-    g.clearGroups(); this.batches.get(key).list.push(g);
+    g.clearGroups(); if (this.room) g.applyMatrix4(this.room.matrix); this.batches.get(key).list.push(g);
     if (solid) this.collide(g, as);
   }
   collide(g, as = this.as) { if (as === 'slab') this.field.addSlab(g); else this.field.addGround(g); }
@@ -214,7 +233,7 @@ export class Kit {
   /** Axis-aligned box from corner to corner. */
   box(x0, y0, z0, x1, y1, z1, mat, o) { this.add(this.boxGeo(x0, y0, z0, x1, y1, z1), mat, o); }
   /** Collision without a mesh. */
-  blocker(x0, y0, z0, x1, y1, z1, as) { const g = this.boxGeo(x0, y0, z0, x1, y1, z1); if (this.frame) g.applyMatrix4(this.frame); this.collide(g, as); }
+  blocker(x0, y0, z0, x1, y1, z1, as) { const g = this.boxGeo(x0, y0, z0, x1, y1, z1); if (this.frame) g.applyMatrix4(this.frame); if (this.room) g.applyMatrix4(this.room.matrix); this.collide(g, as); }
   /** Rounded block centred on x,z, standing at y, rotated by r. seg 1 is enough for small things. */
   block(x, y, z, w, h, l, mat, r = 0, rad = .008, o, seg = 3) {
     const g = new RoundedBoxGeometry(w * S, h * S, l * S, seg, Math.min(rad, w / 2.01, h / 2.01, l / 2.01) * S);
@@ -272,6 +291,40 @@ export class Kit {
     this.add(g, mat, o);
   }
 
+  // ---------------------------------------------------------------- walls of a room
+  /**
+   * Floor, walls and ceiling of the room being built, with its doorways left open. Leave one out to draw it yourself.
+   * holes: more openings, such as windows: [{ x0, z0, x1, z1, y0 = 0, top }] boxes in room metres that cut through a wall.
+   */
+  shell({ floor, wall, ceiling, skirt, holes = [] } = {}) {
+    const r = this.room, xs = [...new Set(r.boxes.flatMap(b => [b[0], b[2]]))].sort((a, b) => a - b), zs = [...new Set(r.boxes.flatMap(b => [b[1], b[3]]))].sort((a, b) => a - b), top = (x, z) => Math.min(r.ceiling, r.ceilingAt ? r.ceilingAt(x, z) : Infinity), flat = !r.ceilingAt;
+    const open = (i, j) => { const x = (xs[i] + xs[i + 1]) / 2, z = (zs[j] + zs[j + 1]) / 2; return r.boxes.some(b => x > b[0] && x < b[2] && z > b[1] && z < b[3]); }, o = SHELL, gaps = [...this.plan.doors.filter(d => d.rooms.includes(r)).map(d => { const [a, b] = this.plan.in(r, d.x0, d.z0), [c, e] = this.plan.in(r, d.x1, d.z1); return { x0: Math.min(a, c), x1: Math.max(a, c), z0: Math.min(b, e), z1: Math.max(b, e), y0: d.y0 ?? 0, top: d.top }; }), ...holes.map(h => ({ y0: 0, ...h }))];
+    for (let i = 0; i < xs.length - 1; i++) for (let j = 0; j < zs.length - 1; j++) if (open(i, j)) {
+      const [a, c, b, d] = [xs[i], xs[i + 1], zs[j], zs[j + 1]]; if (floor) this.quad([a, 0, d], [c, 0, d], [c, 0, b], [a, 0, b], floor, o);
+      if (ceiling) { const X = flat ? [a, c] : bends(a, c, x => top(x, (b + d) / 2)), Z = flat ? [b, d] : bends(b, d, z => top((a + c) / 2, z)); for (let p = 0; p < X.length - 1; p++) for (let q = 0; q < Z.length - 1; q++) { const P = (k, l) => [X[k], top(X[k], Z[l]), Z[l]]; this.quad(P(p, q), P(p + 1, q), P(p + 1, q + 1), P(p, q + 1), ceiling, o); } }
+    }
+    /** One straight wall: at(t, y) puts a point on it, dir: 1 when t runs to the right as seen from inside. */
+    const run = (t0, t1, at, dir, cuts) => {
+      const marks = [t0, t1]; for (const c of cuts) for (const t of [c.a, c.b]) if (t > t0 && t < t1) marks.push(t); const H = t => { const [x, , z] = at(t, 0); return top(x, z); }; if (!flat) marks.push(...bends(t0, t1, H).slice(1, -1)); marks.sort((a, b) => a - b);
+      const face = (a, b, y0, y1, Y0, Y1, mat, lift = 0) => { const P = (t, y) => at(t, y, lift), q = [P(a, y0), P(b, Y0), P(b, Y1), P(a, y1)]; if (Math.max(y1 - y0, Y1 - Y0) > .001) this.quad(...dir > 0 ? q : [q[1], q[0], q[3], q[2]], mat, o); };
+      for (let k = 1; k < marks.length; k++) {
+        const a = marks[k - 1], b = marks[k]; if (b - a < 1e-4) continue; const m = (a + b) / 2, here = cuts.filter(c => m > c.a && m < c.b).sort((p, q) => p.y0 - q.y0); let y = 0;
+        if (wall) { for (const c of here) { if (c.y0 > y) face(a, b, y, Math.min(c.y0, H(a)), y, Math.min(c.y0, H(b)), wall); y = Math.max(y, c.top); } if (y < Math.max(H(a), H(b))) face(a, b, Math.min(y, H(a)), H(a), Math.min(y, H(b)), H(b), wall); }
+        if (skirt && !here.some(c => c.y0 < .06)) { face(a, b, 0, .06, 0, .06, skirt, .012); const p = [at(a, .06), at(b, .06), at(b, .06, .012), at(a, .06, .012)]; this.quad(...dir > 0 ? [p[3], p[2], p[1], p[0]] : [p[2], p[3], p[0], p[1]], skirt, o); }
+      }
+    };
+    for (let i = 0; i < xs.length; i++) for (let j = 0; j < zs.length - 1; j++) { const l = i > 0 && open(i - 1, j), q = i < xs.length - 1 && open(i, j); if (l !== q) { const x = xs[i], s = q ? 1 : -1; run(zs[j], zs[j + 1], (t, y, d = 0) => [x + s * d, y, t], -s, gaps.filter(g => g.x0 < x + .01 && g.x1 > x - .01).map(g => ({ a: g.z0, b: g.z1, y0: g.y0, top: g.top }))); } }
+    for (let j = 0; j < zs.length; j++) for (let i = 0; i < xs.length - 1; i++) { const l = j > 0 && open(i, j - 1), q = j < zs.length - 1 && open(i, j); if (l !== q) { const z = zs[j], s = q ? 1 : -1; run(xs[i], xs[i + 1], (t, y, d = 0) => [t, y, z + s * d], s, gaps.filter(g => g.z0 < z + .01 && g.z1 > z - .01).map(g => ({ a: g.x0, b: g.x1, y0: g.y0, top: g.top }))); } }
+  }
+  /** Threshold, sides and top of a doorway of the plan. */
+  doorway(d, { floor, side } = {}) {
+    const { along, x0, z0, x1, z1, top, y0 = 0 } = d, o = SHELL; this.inRoom(d, () => {
+      if (floor) this.quad([x0, y0, z1], [x1, y0, z1], [x1, y0, z0], [x0, y0, z0], floor, o); if (!side) return; this.quad([x0, top, z0], [x1, top, z0], [x1, top, z1], [x0, top, z1], side, o);
+      if (along === 'x') { this.quad([x0, y0, z0], [x1, y0, z0], [x1, top, z0], [x0, top, z0], side, o); this.quad([x1, y0, z1], [x0, y0, z1], [x0, top, z1], [x1, top, z1], side, o); }
+      else { this.quad([x0, y0, z1], [x0, y0, z0], [x0, top, z0], [x0, top, z1], side, o); this.quad([x1, y0, z0], [x1, y0, z1], [x1, top, z1], [x1, top, z0], side, o); }
+    });
+  }
+
   // ---------------------------------------------------------------- toys used as cover
   /** Cylinder lying at angle a. */
   lying(x, z, r, len, a, mat, y = 0, o) { const c = Math.cos(a) * len / 2, s = Math.sin(a) * len / 2; this.cyl([x - c, y + r, z - s], [x + c, y + r, z + s], r, mat, o); }
@@ -301,11 +354,15 @@ export class Kit {
 
   // ---------------------------------------------------------------- finishing
   finish() {
-    for (const { mat, cast, list } of this.batches.values()) {
-      const m = new THREE.Mesh(mergeGeometries(list), mat); m.castShadow = cast; m.receiveShadow = true; m.matrixAutoUpdate = false; this.scene.add(m);
-      for (const g of list) g.dispose();
+    this.field.finish();
+    for (const [parent, batches, room] of this.sites) {
+      for (const { mat, cast, list } of batches.values()) {
+        let geo = mergeGeometries(list); for (const g of list) g.dispose();
+        if (this.plan && mat.isMeshStandardMaterial) { geo = this.plan.light(geo, room); mat.vertexColors = true; }
+        const m = new THREE.Mesh(geo, mat); m.castShadow = cast; m.receiveShadow = true; m.matrixAutoUpdate = false; parent.add(m);
+      }
+      batches.clear();
     }
-    this.batches.clear(); this.field.finish();
   }
   /** Water that slows soldiers down: [{x, z, r, y?}] in metres. */
   puddles(list = []) {

@@ -1,4 +1,5 @@
 // The level list. This file is all the menu needs; a level's own module loads only when it is picked.
+// sides and size: armies and soldiers in each, for the text on the start card (2 and 12 unless given). homes: the room each army starts in, in the order green, tan, blue, red.
 // draw(ctx, w, h) paints a stand-in thumbnail until the level has been loaded and photographed.
 const LIST = [
   {
@@ -20,10 +21,18 @@ const LIST = [
       g.strokeStyle = '#ff2a3c'; g.lineWidth = 4; g.beginPath(); g.moveTo(0, 3); g.lineTo(w * .62, 3); g.lineTo(w * .8, h * .5); g.stroke();
     },
   },
+  {
+    id: 'floor', name: 'Whole floor', tagline: 'Seven rooms, four armies, one hall.', sides: 4, size: 10, homes: ['Orange room', 'Attic room', 'Gym room', 'Living room'],
+    hint: 'Every army starts in its own room with one flag. The hall and three cable holes connect them.',
+    load: () => import('./floor.js'),
+    draw(g, w, h) {
+      const r = rects(g, w, h); r('#20270f', 0, 0, 1, 1); r('#d08a4a', .3, .06, .26, .4); r('#b9b3a6', .3, .5, .42, .16); r('#8a4038', .06, .1, .21, .5); r('#33476e', .06, .7, .3, .26); r('#9aa29a', .39, .7, .17, .26); r('#9fc4cf', .59, .06, .22, .4); r('#c8ad7c', .74, .5, .2, .46);
+    },
+  },
 ];
 const rects = (g, w, h) => (c, x, y, a, b) => { g.fillStyle = c; g.fillRect(x * w, y * h, a * w, b * h); };
 const disc = (g, x, y, r, c) => { g.fillStyle = c; g.beginPath(); g.arc(x, y, r, 0, 7); g.fill(); };
 
 export const LEVELS = LIST;
 /** Name and id for a level module to spread into itself, so they are written down once. */
-export function card(id) { const { load, draw, ...rest } = LIST.find(l => l.id === id); return rest; }
+export function card(id) { const { load, draw, sides, size, homes, ...rest } = LIST.find(l => l.id === id); return { ...rest, ...sides && { teams: sides }, ...size && { teamSize: size } }; }

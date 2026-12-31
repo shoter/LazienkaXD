@@ -91,8 +91,8 @@ function cover({ kit, P, card }) {
 }
 
 // ---------------------------------------------------------------- robot vacuum
-/** Drawn at the origin, driving towards +z. Game moves it along LAYOUT.rover. */
-function vacuum(kit, scene) {
+/** Drawn at the origin, driving towards +z. Game moves it along the level's rover path, which starts at the dock. */
+export function vacuum(kit, scene, dock = LAYOUT.rover.path[0]) {
   const g = new THREE.Group(), std = (color, roughness, extra) => new THREE.MeshStandardMaterial({ color, roughness, ...extra }), white = std(0xeceae4, .35), dark = std(0x26282c, .45), lamp = new THREE.MeshBasicMaterial({ color: 0x59ff8a });
   const cyl = (r, r2, h, y, m, x = 0, z = 0) => { const q = new THREE.Mesh(new THREE.CylinderGeometry(r2 * S, r * S, h * S, 48), m); q.position.set(x * S, y * S, z * S); q.castShadow = q.receiveShadow = true; g.add(q); return q; };
   cyl(.15, .15, .05, .038, dark); cyl(.147, .143, .018, .07, white); cyl(.045, .042, .018, .086, dark, 0, -.045); cyl(.012, .012, .003, .08, lamp, 0, .06);
@@ -100,6 +100,6 @@ function vacuum(kit, scene) {
   const brush = new THREE.Group(); for (let i = 0; i < 3; i++) { const b = new THREE.Mesh(new THREE.BoxGeometry(.08 * S, .003 * S, .006 * S), white); b.position.x = .04 * S; const arm = new THREE.Group(); arm.rotation.y = i * Math.PI * 2 / 3; arm.add(b); brush.add(arm); } brush.position.set(.1 * S, .008 * S, .1 * S); g.add(brush); g.userData.spin = brush;
   scene.add(g);
   // Its dock, with the back to the glass cabinet.
-  const [x, z] = LAYOUT.rover.path[0]; kit.block(x + .02, 0, z - .165, .14, .11, .03, kit.paint(0xeceae4, { rough: .4 }), 0, .008); kit.block(x + .02, .085, z - .149, .05, .006, .004, kit.paint(0x59ff8a, { glow: true }), 0, .001, DECO, 1);
+  const [x, z] = dock; kit.block(x + .02, 0, z - .165, .14, .11, .03, kit.paint(0xeceae4, { rough: .4 }), 0, .008); kit.block(x + .02, .085, z - .149, .05, .006, .004, kit.paint(0x59ff8a, { glow: true }), 0, .001, DECO, 1);
   return g;
 }

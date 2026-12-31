@@ -2,6 +2,7 @@
 import * as THREE from 'three';
 import { mergeGeometries } from '../vendor/addons/BufferGeometryUtils.js';
 import { RoundedBoxGeometry } from '../vendor/addons/RoundedBoxGeometry.js';
+import { TEAMS } from './teams.js';
 
 const V = (x, y, z) => new THREE.Vector3(x, y, z), UP = V(0, 1, 0);
 const merge = l => mergeGeometries(l.map(g => { const n = g.index ? g.toNonIndexed() : g; n.deleteAttribute('uv'); n.clearGroups(); return n; }));
@@ -36,14 +37,15 @@ function upper(kind) {
 }
 function leg() { return merge([limb(V(0, -.03, 0), V(0, -.4, .035), .098), limb(V(0, -.4, .035), V(0, -.72, -.01), .075), bx(0, -.785, .05, .135, .13, .29, .045)]); }
 
+/** All levels share these, so taking a level down must leave them alone. */
+export function keep(o) { o.userData.keep = true; return o; }
 const geo = {}; let legGeo;
-const mats = [0x3f7a2c, 0xc79a58].map(c => new THREE.MeshPhysicalMaterial({ color: c, roughness: .42, clearcoat: .25, clearcoatRoughness: .4 }));
-export const TEAM_COLOR = [0x4f9a37, 0xd6a860];
+const mats = TEAMS.map(t => new THREE.MeshPhysicalMaterial({ color: t.plastic, roughness: .42, clearcoat: .25, clearcoatRoughness: .4 })).map(keep);
 
 export function makeSoldier(team, kind) {
-  legGeo ||= leg(); geo[kind] ||= upper(kind);
+  legGeo ||= keep(leg()); geo[kind] ||= keep(upper(kind));
   const root = new THREE.Group(), body = new THREE.Group(), up = new THREE.Mesh(geo[kind], mats[team]);
   up.position.y = .85; body.add(up); const legs = [-1, 1].map(s => { const m = new THREE.Mesh(legGeo, mats[team]); m.position.set(s * .115, .85, 0); body.add(m); return m; });
   root.add(body); root.traverse(o => { o.castShadow = o.receiveShadow = true; });
-  return { root, body, up, legs, setKind(k) { up.geometry = geo[k] ||= upper(k); } };
+  return { root, body, up, legs, setKind(k) { up.geometry = geo[k] ||= keep(upper(k)); } };
 }

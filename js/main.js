@@ -3,8 +3,12 @@ import { RoomEnvironment } from '../vendor/addons/RoomEnvironment.js';
 import { S } from './kit.js';
 import { LEVELS } from './levels/index.js';
 import { buildStage, fetchLevel } from './stage.js';
-import { Game, WEAPONS, DIFF, TEAM_SIZE } from './game.js';
+import { Game, WEAPONS, DIFF } from './game.js';
+import { TEAMS, teamOf, fill } from './teams.js';
+import { LevelMap } from './map.js';
+import { DeployScreen } from './deploy.js';
 import { FX } from './fx.js';
+import { keep } from './soldiers.js';
 import { initAudio, play, toggleMute } from './audio.js';
 
 const $ = id => document.getElementById(id), V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z), clamp = (v, a, b) => Math.max(a, Math.min(b, v));
@@ -16,27 +20,35 @@ renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadow
 const camera = new THREE.PerspectiveCamera(70, 1, .1, 220);
 const pm = new THREE.PMREMGenerator(renderer), environment = pm.fromScene(new RoomEnvironment(), .04).texture; pm.dispose();
 /** The loaded level. world is null until the first one is ready, and between two levels. */
-let world = null, field, game, pl, fx;
+let world = null, field, game, pl, fx, chart;
 function resize() { renderer.setPixelRatio(ratio); renderer.setSize(innerWidth, innerHeight, false); camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); }
-addEventListener('resize', resize); resize();
+addEventListener('resize', () => { resize(); if (state === 'deploy') { deploy.sign = ''; deploy.layout(); } }); resize();
 
 // ---------------------------------------------------------------- HUD hooks
 let state = 'menu', shake = 0, hitT = 0, hurtT = 0, killT = 0, hurtFrom = null, diffName = 'normal';
 let sens = 1; try { sens = clamp(+localStorage.getItem('lxd-sens') || 1, .2, 3); } catch { /* private mode */ }
-const TEAM = ['green', 'tan'];
-function say(text, cls = '') { const e = document.createElement('div'); e.className = cls; e.textContent = text; $('log').prepend(e); while ($('log').children.length > 3) $('log').lastChild.remove(); setTimeout(() => e.remove(), 4200); }
+// menu: the computer plays by itself. deploy: choosing where to come in. The battle also stands still while `opening`, before the first soldier.
+let opening = false, back = 'play', deadT = 0; const live = () => state === 'play' || state === 'deploy';
+function line(box, max, e, ms) { $(box).prepend(e); while ($(box).children.length > max) $(box).lastChild.remove(); setTimeout(() => e.remove(), ms); }
+function say(text, cls = '') { const e = document.createElement('div'); e.className = cls; e.textContent = text; line('log', 3, e, 4200); }
 const hooks = {
   kill(by, v, head) {
     if (state === 'menu') return;
     const r = document.createElement('div'), a = document.createElement('b'), b = document.createElement('b'), m = document.createElement('i');
-    a.className = TEAM[by?.team ?? v.team]; a.textContent = by && by !== v ? by.name : ''; b.className = TEAM[v.team]; b.textContent = v.name; m.textContent = head ? 'headshot' : 'melted'; if (!by || by === v) r.append(b, m); else r.append(a, m, b);
-    if (by?.isPlayer || v.isPlayer) r.className = 'mine'; $('feed').prepend(r); while ($('feed').children.length > 5) $('feed').lastChild.remove(); setTimeout(() => r.remove(), 5000);
+    a.className = teamOf(by?.team ?? v.team).key; a.textContent = by && by !== v ? by.name : ''; b.className = teamOf(v.team).key; b.textContent = v.name; m.textContent = head ? 'headshot' : 'melted'; if (!by || by === v) r.append(b, m); else r.append(a, m, b);
+    if (by?.isPlayer || v.isPlayer) r.className = 'mine'; line('feed', 5, r, 5000);
     if (by?.isPlayer && v !== by) { play('kill', .9); killT = .35; }
-    if (v.isPlayer) { $('deadby').textContent = !by ? 'You melted' : by !== v ? `${by.name} got you` : 'You blew yourself up'; aiming = firing = false; }
+    if (v.isPlayer) { $('deadby').textContent = !by ? 'You melted' : by !== v ? `${by.name} got you` : 'You blew yourself up'; aiming = firing = false; deadT = 0; }
   },
   hit(kill) { hitT = .14; if (!kill) play('hit', .7); }, hurt(by) { hurtT = .5; hurtFrom = by; play('hurt', .8); },
   shake(p) { shake = Math.max(shake, clamp(1.1 - p.distanceTo(camera.position) / 26, 0, 1)); },
-  point(p, prev) { if (state === 'menu') return; if (p.owner >= 0) { say(p.owner ? `Tan took the ${p.name}` : `${p.name} is ours`, TEAM[p.owner]); play(p.owner ? 'bad' : 'good', .7); } else if (prev === 0) say(`Losing the ${p.name}`, 'tan'); },
+  point(p, prev) {
+    if (state === 'menu') return; const t = teamOf(p.owner);
+    if (p.owner === game.me) { say(`${p.name} is ours`, TEAMS[game.me].key); play('good', .7); return; } if (prev === game.me) { say(p.owner < 0 ? `Losing the ${p.name}` : `${t.name} took the ${p.name}`, p.owner < 0 ? TEAMS[p.side]?.key ?? 'tan' : t.key); play('bad', .7); return; }
+    if (p.owner < 0) return; if (game.teams === 2) { say(`${t.name} took the ${p.name}`, t.key); play('bad', .7); return; }
+    const r = document.createElement('div'), n = document.createElement('b'), m = document.createElement('i'); n.className = t.key; n.textContent = t.name; m.textContent = `took the ${p.name}`; r.append(n, m); line('feed', 5, r, 5000); // other people's business
+  },
+  out(t) { if (state === 'menu') return; say(`The ${TEAMS[t].name} army is out of the war`, TEAMS[t].key); play('good', .8); },
   leak(text) { if (state !== 'menu') say(text, 'wet'); },
   pickup(t) { say(t === 'health' ? 'Patched up' : 'Rockets, sniper rounds and grenades restocked'); },
   spawned(s) { yaw = s.yaw - Math.PI; pitch = -.06; }, over(win) { const g = game; setTimeout(() => { if (g === game) finish(win); }, 1200); },
@@ -54,12 +66,14 @@ $('view').addEventListener('mousedown', e => { if (state !== 'play') return; if 
 addEventListener('mouseup', e => { if (e.button === 0) firing = false; if (e.button === 2) aiming = false; });
 addEventListener('contextmenu', e => e.preventDefault()); addEventListener('blur', () => { keys.clear(); firing = aiming = false; });
 addEventListener('wheel', e => { if (state === 'play' && pl.alive) { const k = Object.keys(WEAPONS); swap(k[(k.indexOf(pl.weapon) + (e.deltaY > 0 ? 1 : k.length - 1)) % k.length]); } }, { passive: true });
+const deploy = new DeployScreen(enter);
 addEventListener('keydown', e => {
   if (e.repeat) return; keys.add(e.code);
   if (e.code === 'KeyM') say(toggleMute() ? 'Sound off' : 'Sound on');
+  if (state === 'deploy') { if (e.code === 'Escape') pause(); else deploy.key(e); return; }
   if (state !== 'play') return; if (['Space', 'Tab'].includes(e.code)) e.preventDefault(); if (e.code === 'Escape' && !locked()) { pause(); return; } if (!pl.alive) return;
   if (e.code === 'Digit1') swap('rifle'); if (e.code === 'Digit2') swap('sniper'); if (e.code === 'Digit3') swap('bazooka'); if (e.code === 'KeyR') reload(); if (e.code === 'KeyG') nade();
-  if (e.code === 'KeyF') { say(game.toggleSquad() ? 'Squad: on me!' : 'Squad: take the objectives', 'green'); play('click'); }
+  if (e.code === 'KeyF') { say(game.toggleSquad() ? 'Squad: on me!' : 'Squad: take the objectives', TEAMS[game.me].key); play('click'); }
 });
 addEventListener('keyup', e => keys.delete(e.code));
 function swap(w) { if (pl.weapon === w) return; pl.weapon = w; pl.reloadT = 0; fireT = .3; pl.m.setKind(w); play('click', .7); if (!pl.ammo[w][0]) reload(); }
@@ -92,7 +106,7 @@ function updatePlayer(dt) {
 
 const right = V(), head = V(), want = V(), look = V(), SIDES = [V(1), V(-1), V(0, 0, 1), V(0, 0, -1)];
 function updateCamera(dt, t) {
-  if (state === 'menu' || state === 'over') {
+  if (state === 'menu' || state === 'over' || opening) {
     const c = world.level.menuCamera(t), p = camera.position.set(...c.position).multiplyScalar(S); camera.fov = c.fov; camera.updateProjectionMatrix(); camera.lookAt(look.set(...c.lookAt).multiplyScalar(S));
     p.y = Math.max(p.y, field.heightNear(p.x, p.z, p.y) + 1.5); pl.m.up.visible = true; pl.m.legs.forEach(l => l.visible = true); right.set(1, 0, 0); return;
   }
@@ -109,11 +123,11 @@ function updateCamera(dt, t) {
   camera.position.copy(camPos); const near = camPos.distanceTo(head) < 1.3 && pl.alive; pl.m.up.visible = !near; pl.m.legs.forEach(l => l.visible = !near);
   camera.rotation.set(pt + (Math.random() - .5) * shake * .05, yaw + (Math.random() - .5) * shake * .05, 0, 'YXZ'); $('scope').hidden = !scope; $('cross').hidden = scope;
   // What the crosshair is on, ignoring anything between camera and player.
-  const start = camPos.clone().addScaledVector(aimDir, scope ? .1 : Math.max(.1, camPos.distanceTo(head))), w = field.ray(start, aimDir, 150, .15), h = game.raySoldiers(start, aimDir, w, 0); aimPt.copy(start).addScaledVector(aimDir, h ? h.t : w); $('cross').classList.toggle('foe', !!h);
+  const start = camPos.clone().addScaledVector(aimDir, scope ? .1 : Math.max(.1, camPos.distanceTo(head))), w = field.ray(start, aimDir, 150, .15), h = game.raySoldiers(start, aimDir, w, game.me); aimPt.copy(start).addScaledVector(aimDir, h ? h.t : w); $('cross').classList.toggle('foe', !!h);
 }
 
 // ---------------------------------------------------------------- dripping leaks
-const dropGeo = new THREE.SphereGeometry(.22, 12, 10).scale(1, 1.5, 1), dropMat = new THREE.MeshStandardMaterial({ color: 0xbfe3ef, roughness: .02, metalness: .3, transparent: true, opacity: .8 });
+const dropGeo = keep(new THREE.SphereGeometry(.22, 12, 10).scale(1, 1.5, 1)), dropMat = keep(new THREE.MeshStandardMaterial({ color: 0xbfe3ef, roughness: .02, metalness: .3, transparent: true, opacity: .8 }));
 let drops = [];
 function updateDrops(dt) {
   for (const d of drops) {
@@ -124,14 +138,19 @@ function updateDrops(dt) {
 }
 
 // ---------------------------------------------------------------- HUD drawing
-const map = $('map'), mg = map.getContext('2d'), COL = ['#7fd05a', '#f0bd66', '#f4f1e6'];
-let base, marks = [], mk = 1, mx, mz; // mk: map pixels per field cell, chosen so that markers look the same size in every room
+const map = $('map'), mg = map.getContext('2d');
+let marks = [], tally = [];
+const el = (tag, cls, ...kids) => { const e = document.createElement(tag); e.className = cls; e.append(...kids); return e; };
 function setupHud() {
-  const { w, d, cell, hx, hz } = field, ar = w / d; base = document.createElement('canvas'); base.width = w; base.height = d;
-  const g = base.getContext('2d'), im = g.createImageData(w, d); for (let i = 0; i < w * d; i++) { const y = field.top(i, Infinity), v = y < .3 ? 62 : 92 + Math.min(110, y * 5.2); im.data.set([v * .94, v, v * .96, 235], i * 4); } g.putImageData(im, 0, 0);
-  map.height = Math.round(Math.min(327, 279 / ar)); map.width = Math.round(map.height * ar); mk = map.height / d; mx = x => (x + hx) / cell * mk; mz = z => (z + hz) / cell * mk; $('hud').style.setProperty('--ar', ar.toFixed(4));
-  $('marks').replaceChildren(); $('points').replaceChildren();
-  marks = game.points.map(p => { const a = document.createElement('div'), b = document.createElement('div'); a.className = 'mark'; b.className = 'pt'; a.innerHTML = b.innerHTML = `<span>${p.id}</span>`; $('marks').append(a); $('points').append(b); b.title = p.name; return { p, a, b }; });
+  chart = new LevelMap(world); const ar = chart.follows ? 1 : chart.aspect; map.height = Math.round(Math.min(327, 279 / ar)); map.width = Math.round(map.height * ar); $('hud').style.setProperty('--ar', ar.toFixed(4));
+  tally = game.sides.map(t => { const n = el('strong', ''), i = el('i', ''), flags = el('small', ''), bar = el('div', 'bar', i), s = el('div', `side ${TEAMS[t].key}`, el('span', 'emblem'), n, flags, bar); s.firstChild.dataset.s = TEAMS[t].shape; s.title = TEAMS[t].name; return { s, n, i, flags }; });
+  const points = el('div', ''); points.id = 'points';
+  marks = game.points.map(p => { const [a, b] = ['mark', 'pt'].map(c => el('div', c, el('span', '', p.id))); b.title = p.name; points.append(b); return { p, a, b }; }); $('marks').replaceChildren(...marks.map(m => m.a)); takeSides(points);
+}
+/** Arrange the HUD for the side the player is on: its score comes first. */
+function takeSides(points = $('points')) {
+  const { me } = game, many = game.teams > 2, all = [me, ...game.sides.filter(t => t !== me)].map(t => tally[t].s); $('tally').className = $('log').className = many ? 'many' : ''; $('hud').style.setProperty('--mine', TEAMS[me].hud);
+  for (const [t, q] of tally.entries()) q.s.classList.toggle('me', t === me); $('tally').replaceChildren(...many ? [el('div', 'sides', ...all), points] : [all[0], points, all[1]]); arrows?.material.color.set(TEAMS[me].hud).lerp(new THREE.Color(0xffffff), .6);
 }
 const proj = V();
 function drawHud() {
@@ -139,41 +158,53 @@ function drawHud() {
   $('hp').style.transform = `scaleX(${clamp(pl.hp, 0, 100) / 100})`; $('hpn').textContent = Math.max(0, Math.ceil(pl.hp)); $('hud').classList.toggle('low', pl.hp < 35 && pl.alive);
   $('mag').textContent = pl.reloadT > 0 ? '··' : a[0]; $('res').textContent = a[1] === Infinity ? '∞' : a[1]; $('wname').textContent = pl.reloadT > 0 ? 'Reloading' : w.label; $('nades').textContent = pl.nades;
   document.querySelectorAll('#slots span').forEach(e => e.classList.toggle('on', e.dataset.w === pl.weapon));
-  for (const t of [0, 1]) { $('t' + t).textContent = game.tickets[t]; $('b' + t).style.transform = `scaleX(${game.tickets[t] / game.startTickets})`; }
+  drawTally();
   $('cross').classList.toggle('hit', hitT > 0); $('cross').classList.toggle('kill', killT > 0); $('hurt').style.opacity = clamp(hurtT * 1.6, 0, .8);
   if (hurtT > 0 && hurtFrom) { const an = Math.atan2(hurtFrom.pos.x - pl.pos.x, hurtFrom.pos.z - pl.pos.z) - (yaw + Math.PI); $('hdir').style.transform = `rotate(${-an}rad)`; $('hdir').style.opacity = hurtT * 2; } else $('hdir').style.opacity = 0;
-  $('dead').hidden = pl.alive; if (!pl.alive) $('respawn').textContent = `New soldier in ${Math.max(1, Math.ceil(4 - pl.deadT))}`; $('squad').hidden = !game.squad;
-  for (const { p, a, b } of marks) {
-    const c = p.owner < 0 ? COL[2] : COL[p.owner], k = Math.abs(p.cap) * 100, kc = p.cap > 0 ? COL[0] : COL[1]; for (const e of [a, b]) { e.style.setProperty('--c', c); e.style.setProperty('--k', k + '%'); e.style.setProperty('--kc', kc); e.classList.toggle('hot', p.count[0] > 0 && p.count[1] > 0); }
-    proj.set(p.x, p.y + 7, p.z).project(camera); const vis = proj.z < 1 && Math.abs(proj.x) < .97 && Math.abs(proj.y) < .95; a.style.display = vis ? '' : 'none'; if (vis) a.style.transform = `translate(${(proj.x * .5 + .5) * innerWidth}px,${(.5 - proj.y * .5) * innerHeight}px) translate(-50%,-50%)`;
+  $('dead').hidden = pl.alive; $('squad').hidden = !game.squad;
+  for (const { p, a } of marks) {
+    proj.set(p.x, p.y + 7, p.z).project(camera); const vis = proj.z < 1 && Math.abs(proj.x) < .97 && Math.abs(proj.y) < .95; a.style.display = vis ? '' : 'none'; if (!vis) continue; const far = chart.follows ? clamp((camera.position.distanceTo(proj.set(p.x, p.y + 7, p.z)) - 60) / 90, 0, 1) : 0; proj.project(camera);
+    a.style.transform = `translate(${(proj.x * .5 + .5) * innerWidth}px,${(.5 - proj.y * .5) * innerHeight}px) translate(-50%,-50%) scale(${1 - far * .35})`; a.style.opacity = .88 - far * .4;
   }
-  mg.clearRect(0, 0, map.width, map.height); mg.drawImage(base, 0, 0, map.width, map.height); mg.fillStyle = 'rgba(120,195,225,.55)'; for (const q of world.puddles) { mg.beginPath(); mg.arc(mx(q.x), mz(q.z), q.r / field.cell * mk, 0, 7); mg.fill(); }
-  if (game.rover) { const v = game.rover; mg.fillStyle = v.on ? '#ff5a4a' : 'rgba(240,240,240,.6)'; mg.beginPath(); mg.arc(mx(v.x), mz(v.z), v.r / field.cell * mk, 0, 7); mg.fill(); }
-  mg.textAlign = 'center'; mg.textBaseline = 'middle'; mg.font = 'bold 15px sans-serif';
-  for (const p of game.points) { mg.fillStyle = p.owner < 0 ? COL[2] : COL[p.owner]; mg.beginPath(); mg.arc(mx(p.x), mz(p.z), 11, 0, 7); mg.fill(); mg.fillStyle = '#1b2212'; mg.fillText(p.id, mx(p.x), mz(p.z) + 1); }
-  for (const s of game.soldiers) if (s.alive && !s.isPlayer && (s.team === 0 || game.time - (s.spot || -9) < 2)) { mg.fillStyle = s.team ? '#ff9b2e' : s.follow && game.squad ? '#fff' : '#a6f07c'; mg.beginPath(); mg.arc(mx(s.pos.x), mz(s.pos.z), 3.4, 0, 7); mg.fill(); }
-  mg.save(); mg.translate(mx(pl.pos.x), mz(pl.pos.z)); mg.rotate(-yaw); mg.fillStyle = '#fff'; mg.strokeStyle = '#1b2212'; mg.lineWidth = 1.5; mg.beginPath(); mg.moveTo(0, -10); mg.lineTo(6.5, 7); mg.lineTo(0, 3); mg.lineTo(-6.5, 7); mg.closePath(); mg.fill(); mg.stroke(); mg.restore();
+  chart.draw(mg, map.width, map.height, game, { at: pl.pos, yaw });
+}
+/** Reinforcements and flags of every side. */
+function drawTally() {
+  for (const [t, q] of tally.entries()) { q.n.textContent = game.live[t] ? game.tickets[t] : 'Out'; q.i.style.transform = `scaleX(${game.tickets[t] / game.startTickets})`; q.flags.textContent = game.own[t]; q.s.classList.toggle('out', !game.live[t]); }
+  for (const { p, a, b } of marks) { const c = teamOf(p.owner), hot = p.count.filter(Boolean).length > 1; for (const e of [a, b]) { e.style.setProperty('--c', c.hud); e.style.setProperty('--k', p.cap * 100 + '%'); e.style.setProperty('--kc', teamOf(p.side).hud); e.classList.toggle('hot', hot); e.classList.toggle('full', p.owner >= 0 && p.cap >= 1); e.firstChild.dataset.s = c.shape; } }
 }
 let spotI = 0; // Enemies in anyone's view show on the map; check one per frame.
-function spot() { const e = game.soldiers[TEAM_SIZE + (spotI = (spotI + 1) % TEAM_SIZE)]; if (e.alive && game.soldiers.some(s => s.team === 0 && s.alive && (s.target === e || s.isPlayer && s.pos.distanceTo(e.pos) < 45 && game.sees(s, e)))) e.spot = game.time; }
+function spot() { const { me, size } = game, i = spotI = (spotI + 1) % (game.soldiers.length - size), e = game.soldiers[i < me * size ? i : i + size]; if (e.alive && game.soldiers.some(s => s.team === me && s.alive && (s.target === e || s.isPlayer && s.pos.distanceTo(e.pos) < 45 && game.sees(s, e)))) e.spot = game.time; }
+/** With more than two sides in the field, a pale arrow floats over everyone on yours. */
+let arrows = null; const am = new THREE.Matrix4();
+function setupArrows() { arrows = null; if (game.teams < 3) return; arrows = new THREE.InstancedMesh(new THREE.ConeGeometry(.17, .3, 4).rotateX(Math.PI), new THREE.MeshBasicMaterial({ toneMapped: false }), game.size); arrows.frustumCulled = false; world.scene.add(arrows); }
+function drawArrows() { if (!arrows) return; let n = 0; if (live()) for (const s of game.soldiers) if (s.team === game.me && s.alive && !s.isPlayer) arrows.setMatrixAt(n++, am.makeTranslation(s.pos.x, s.pos.y + 2.35, s.pos.z)); arrows.count = n; arrows.instanceMatrix.needsUpdate = true; }
 
 // ---------------------------------------------------------------- screens
-function show(name) { for (const s of ['menu', 'pause', 'over']) $(s).hidden = s !== name; $('hud').hidden = !!name && name !== 'pause'; document.body.classList.toggle('playing', !name); }
+function show(name) { for (const s of ['menu', 'pause', 'over', 'deploy']) $(s).hidden = s !== name; $('hud').hidden = !!name && name !== 'pause' && name !== 'deploy'; document.body.classList.toggle('playing', !name); document.body.classList.toggle('choosing', name === 'deploy' || name === 'pause' && back === 'deploy'); }
 async function start() {
-  initAudio(); clearTimeout(pickT); if (!await loadLevel(picked) || state === 'play') return;
-  game.diff = DIFF[diffName]; $('feed').replaceChildren(); $('log').replaceChildren(); game.reset(true); keys.clear(); firing = clicked = aiming = false; fireT = .3; hurtT = shake = 0; state = 'play'; show(null); lock(); say('Hold the flags. Drain the Tan army’s reinforcements', 'green');
+  initAudio(); clearTimeout(pickT); if (!await loadLevel(picked) || live()) return;
+  game.diff = DIFF[diffName]; $('feed').replaceChildren(); $('log').replaceChildren(); game.reset(true, side()); pl = game.player; takeSides(); keys.clear(); firing = clicked = aiming = false; fireT = .3; hurtT = shake = 0; back = 'play'; deploy.attach(game, chart); opening = true;
+  choose('Where do we start?', game.teams > 2 ? 'Hold more flags than the others. The last army standing wins.' : fill('Hold the flags and drain the {foe} army’s reinforcements.', game.me));
 }
-function pause() { state = 'paused'; keys.clear(); firing = aiming = false; show('pause'); }
-function resume() { initAudio(); state = 'play'; show(null); lock(); }
+/** Open the deploy screen. The state changes first, or giving the mouse back would count as leaving the game. */
+function choose(title, text) { state = 'deploy'; keys.clear(); firing = clicked = aiming = false; $('scope').hidden = true; $('dead').hidden = true; show('deploy'); if (locked()) document.exitPointerLock(); drawTally(); deploy.open(title, text); }
+/** The player's soldier goes in, at a flag or at the base. */
+function enter(p) { const first = opening; if (!game.deploy(p)) return; opening = false; state = 'play'; show(null); lock(); if (first) say(game.teams > 2 ? 'Take the flags before the others do' : fill('Hold the flags. Drain the {foe} army’s reinforcements', game.me), TEAMS[game.me].key); else if (deploy.lost && deploy.choice !== deploy.wish) say(deploy.lost); deploy.lost = ''; }
+function pause() { back = state; state = 'paused'; keys.clear(); firing = aiming = false; show('pause'); }
+function resume() { initAudio(); state = back; if (back === 'deploy') { show('deploy'); deploy.layout(); $('dgo').focus({ preventScroll: true }); } else { show(null); lock(); } }
+function leave() { game.reset(false); state = 'menu'; back = 'play'; opening = false; $('scope').hidden = true; show('menu'); $('levels').querySelector(':checked')?.focus(); }
 function finish(win) {
   if (game.over && state === 'menu') game.reset(false); // the battle behind the menu starts over
-  if (!game.over || (state !== 'play' && state !== 'paused')) return; // left the battle in the meantime
-  state = 'over'; if (locked()) document.exitPointerLock(); $('scope').hidden = true; show('over'); [$('result').textContent, $('resline').textContent] = world.level.text[win ? 'win' : 'lose']; play(win ? 'good' : 'bad');
+  if (!game.over || (!live() && state !== 'paused')) return; // left the battle in the meantime
+  state = 'over'; back = 'play'; if (locked()) document.exitPointerLock(); $('scope').hidden = true; show('over'); [$('result').textContent, $('resline').textContent] = world.level.text[win ? 'win' : 'lose'].map(s => fill(s, game.me)); play(win ? 'good' : 'bad');
+  $('standing').hidden = game.teams < 3; const rank = [...game.sides].sort((a, b) => game.outAt[b] - game.outAt[a] || game.tickets[b] - game.tickets[a] || game.own[b] - game.own[a]), clockOf = t => `${t / 60 | 0}:${String(t % 60 | 0).padStart(2, '0')}`;
+  $('standing').replaceChildren(...rank.map(t => { const badge = el('span', 'emblem'); badge.dataset.s = TEAMS[t].shape; return el('li', TEAMS[t].key + (t === game.me ? ' me' : ''), badge, el('b', '', TEAMS[t].name), el('span', '', game.live[t] ? `${game.tickets[t]} left, ${game.own[t]} ${game.own[t] === 1 ? 'flag' : 'flags'}` : `out after ${clockOf(game.outAt[t])}`)); }));
   const top = [...game.soldiers].sort((a, b) => b.kills - a.kills || a.deaths - b.deaths), rows = top.slice(0, 6); if (!rows.includes(pl)) rows.push(pl);
-  $('score').replaceChildren(...rows.map(s => { const r = document.createElement('tr'); r.className = TEAM[s.team] + (s.isPlayer ? ' me' : ''); for (const v of [top.indexOf(s) + 1, s.name, s.kills, s.deaths]) { const c = document.createElement('td'); c.textContent = v; r.append(c); } return r; }));
+  $('score').replaceChildren(...rows.map(s => { const r = document.createElement('tr'); r.className = TEAMS[s.team].key + (s.isPlayer ? ' me' : ''); for (const v of [top.indexOf(s) + 1, s.name, s.kills, s.deaths]) { const c = document.createElement('td'); c.textContent = v; r.append(c); } return r; }));
 }
 $('menu').onsubmit = e => { e.preventDefault(); start(); };
-$('again').onclick = start; $('resume').onclick = resume; $('quit').onclick = $('tomenu').onclick = () => { game.reset(false); state = 'menu'; $('scope').hidden = true; show('menu'); $('levels').querySelector(':checked')?.focus(); };
+$('again').onclick = start; $('resume').onclick = resume; $('quit').onclick = $('tomenu').onclick = leave;
 for (const b of document.querySelectorAll('[data-diff]')) b.onclick = () => { diffName = b.dataset.diff; document.querySelectorAll('[data-diff]').forEach(o => o.setAttribute('aria-pressed', o === b)); };
 $('sens').value = sens; $('sens').oninput = e => { sens = +e.target.value; try { localStorage.setItem('lxd-sens', sens); } catch { /* private mode */ } };
 if (matchMedia('(pointer: coarse)').matches && !matchMedia('(any-pointer: fine)').matches) $('touch').hidden = false;
@@ -187,7 +218,20 @@ for (const l of LEVELS) {
   i.type = 'radio'; i.name = 'level'; i.value = l.id; i.checked = l.id === picked; c.width = 480; c.height = 200; l.draw(c.getContext('2d'), c.width, c.height); n.textContent = l.name; t.textContent = l.tagline;
   i.onchange = () => pick(l.id); e.append(i, c, n, t); $('levels').append(e);
 }
-function pick(id) { picked = id; try { localStorage.setItem('lxd-level', id); } catch { /* private mode */ } $('hint').textContent = LEVELS.find(l => l.id === id).hint; clearTimeout(pickT); pickT = setTimeout(() => loadLevel(id), 180); } // arrow keys can run through the cards
+function pick(id) { picked = id; try { localStorage.setItem('lxd-level', id); } catch { /* private mode */ } describe(); clearTimeout(pickT); pickT = setTimeout(() => loadLevel(id), 180); } // arrow keys can run through the cards
+/** The army asked for. It is remembered even where a level does without it; there the player is with green. */
+let army = 0; try { army = Math.max(0, TEAMS.findIndex(t => t.key === localStorage.getItem('lxd-team'))); } catch { /* private mode */ }
+const card = () => LEVELS.find(l => l.id === picked), side = () => army < (card().sides ?? 2) ? army : 0;
+const chips = TEAMS.map((t, i) => {
+  const r = el('input', ''), badge = el('span', 'emblem'), room = el('small', ''), e = el('label', t.key, r, badge, el('b', '', t.name), room); r.type = 'radio'; r.name = 'team'; r.value = t.key; badge.dataset.s = t.shape;
+  r.onclick = () => { army = i; try { localStorage.setItem('lxd-team', t.key); } catch { /* private mode */ } describe(); }; return { e, r, room };
+}), missing = el('p', ''); missing.setAttribute('role', 'status'); $('teams').append(...chips.map(c => c.e), missing);
+function describe() {
+  const { hint, sides = 2, size = 12, homes } = card(), me = side(); chips.forEach(({ e, r, room }, i) => { e.hidden = r.disabled = i >= sides; r.checked = i === me; room.textContent = homes?.[i] ?? ''; });
+  missing.hidden = army === me; missing.textContent = `No ${TEAMS[army].name} army in this level. You are with ${TEAMS[me].name}.`; $('play').dataset.team = TEAMS[me].key; if (!$('play').disabled) busy(false);
+  $('hint').textContent = hint; $('count').textContent = sides > 2 ? `${sides * size} plastic soldiers in ${['', '', '', 'three', 'four'][sides]} armies. Pick a place to fight over.` : `${sides * size} plastic soldiers. Pick a place to fight over.`;
+  $('rule').textContent = sides > 2 ? 'Stand by a flag to capture it. Every melted soldier costs a reinforcement, every side with fewer flags than the leader keeps losing more, and a side with none left is out.' : 'Stand by a flag to capture it. The side holding fewer flags loses reinforcements, and so does every melted soldier.';
+}
 /** Make this the loaded level. Resolves to false when it failed or another level was asked for meanwhile. */
 async function loadLevel(id) {
   const n = ++wanted; $('trouble').hidden = true; if (world?.level.id === id) { busy(false); return true; }
@@ -195,19 +239,21 @@ async function loadLevel(id) {
   try {
     const level = await fetchLevel(id); await new Promise(r => setTimeout(r, 30)); // let the button repaint before the build blocks the page
     if (n !== wanted) return false;
-    unload(); const w = buildStage(level, environment); field = w.field; fx = new FX(w.scene, field); game = new Game(w.scene, w, fx, hooks); pl = game.player; world = w;
+    unload(); const w = await buildStage(level, environment, async done => { $('play').textContent = `Setting up the rooms… ${Math.round(done * 90)}%`; await new Promise(r => setTimeout(r)); return n === wanted; }); if (!w) return false; field = w.field; fx = new FX(w.scene, field); game = new Game(w.scene, w, fx, hooks); pl = game.player; world = w;
     renderer.toneMappingExposure = level.lighting.exposure; camera.far = (level.far ?? 11) * S; camera.updateProjectionMatrix();
     drops = w.drips.map((l, i) => { const m = new THREE.Mesh(dropGeo, dropMat); m.visible = false; w.scene.add(m); return { l, m, wait: 1 + i * .7, v: 0 }; });
-    setupHud(); aiming = firing = false; hurtFrom = null; state = 'menu'; photo = id; busy(false); return true;
+    setupHud(); setupArrows(); opening = false; aiming = firing = false; hurtFrom = null; state = 'menu'; photo = id; busy(false); return true;
   } catch (e) { console.error(e); if (n === wanted) { busy(false); $('trouble').hidden = false; } return false; }
 }
-function unload() { if (!world) return; world.dispose(); renderer.renderLists.dispose(); world = game = pl = fx = field = null; drops = []; marks = []; }
-function busy(on) { $('play').disabled = on; $('play').textContent = on ? 'Setting up the room…' : 'Join the Green army'; }
+function unload() { if (!world) return; game.dispose(); arrows = null; world.dispose(); renderer.renderLists.dispose(); world = game = pl = fx = field = chart = null; drops = []; marks = []; }
+function busy(on) { $('play').disabled = on; $('play').textContent = on ? 'Setting up the room…' : `Join the ${TEAMS[side()].name} army`; }
+/** Leave out what this camera cannot see. */
+function view(cam) { world.cull(cam); if (world.plan) for (const s of game.soldiers) s.m.body.visible = world.plan.shows(s.pos.x, s.pos.z); }
 /** Once a level is up, its card shows a real picture of it. */
 function takePhoto() {
   const c = world.level.thumbCamera, t = thumbs[photo], g = t.getContext('2d'), v = renderer.domElement, ar = t.width / t.height; photo = null;
   const cam = new THREE.PerspectiveCamera(c.fov, ar, .1, camera.far); cam.position.set(...c.position).multiplyScalar(S); cam.lookAt(look.set(...c.lookAt).multiplyScalar(S));
-  const w = Math.min(v.width, v.height * ar), h = w / ar; renderer.setViewport(0, 0, w / ratio, h / ratio); renderer.render(world.scene, cam); g.imageSmoothingQuality = 'high'; g.drawImage(v, 0, v.height - h, w, h, 0, 0, t.width, t.height); renderer.setViewport(0, 0, innerWidth, innerHeight);
+  const w = Math.min(v.width, v.height * ar), h = w / ar; renderer.setViewport(0, 0, w / ratio, h / ratio); view(cam); renderer.render(world.scene, cam); g.imageSmoothingQuality = 'high'; g.drawImage(v, 0, v.height - h, w, h, 0, 0, t.width, t.height); renderer.setViewport(0, 0, innerWidth, innerHeight);
 }
 
 // ---------------------------------------------------------------- loop
@@ -216,27 +262,34 @@ let free = null; // debug camera
 function frame(now) {
   requestAnimationFrame(frame); const raw = (now - last) / 1000, dt = clamp(raw, .001, .05); last = now; if (!world) return;
   if (state !== 'paused') {
-    clock += dt; if (state === 'play') updatePlayer(dt); game.listener.copy(camera.position); game.listenRight = right; game.update(dt); world.update?.(dt, clock); updateDrops(dt); fx.update(dt); updateCamera(dt, clock); if (state === 'play') { spot(); drawHud(); }
+    clock += dt; if (state === 'play') updatePlayer(dt); game.listener.copy(camera.position); game.listenRight = right; if (!opening) game.update(dt); world.update(dt, clock); updateDrops(dt); fx.update(dt); updateCamera(dt, clock); drawArrows(); if (live() && !opening) spot(); if (state === 'play') drawHud();
+    if (state === 'play' && !pl.alive && !game.over && (deadT += dt) > 1.1) choose($('deadby').textContent, 'Pick where the next soldier comes in.');
+    if (state === 'deploy') { drawTally(); deploy.tick(); }
     hitT -= dt; hurtT -= dt; killT -= dt; shake = Math.max(0, shake - dt * 2.4);
     // Drop resolution on slow machines.
     slow = raw > .026 && raw < .2 ? slow + 1 : Math.max(0, slow - 2); if (slow > 90 && ratio > .8) { ratio = Math.max(.75, ratio * .8); slow = 0; resize(); }
   }
-  if (free || state !== 'paused') world.aimSun(!free && state === 'play' ? pl.pos : null);
+  if (free || state !== 'paused') world.aimSun(!free && live() && !opening ? pl.pos : null, free ? free.position : camera.position);
   if (photo) takePhoto();
   if (free) { camera.position.copy(free.position); camera.quaternion.copy(free.quaternion); camera.fov = free.fov; camera.updateProjectionMatrix(); }
-  renderer.render(world.scene, camera);
+  view(camera); renderer.render(world.scene, camera);
 }
 /** Debug camera in metres: {position:[x,y,z], lookAt:[x,y,z] or quaternion:[x,y,z,w], fov: vertical degrees}. null gives the game its camera back. */
 function freeCam(o) {
   if (!o) { free = null; return; } const c = new THREE.PerspectiveCamera(); c.position.set(...o.position).multiplyScalar(S);
   if (o.quaternion) c.quaternion.set(...o.quaternion).normalize(); else c.lookAt(V(...o.lookAt).multiplyScalar(S)); free = { position: c.position, quaternion: c.quaternion, fov: o.fov ?? 60 };
 }
-$('hint').textContent = LEVELS.find(l => l.id === picked).hint; show('menu'); $('boot').remove(); requestAnimationFrame(frame); loadLevel(picked);
+describe(); show('menu'); $('boot').remove(); requestAnimationFrame(frame); loadLevel(picked);
 if (new URLSearchParams(location.search).has('debug')) window.__game = {
   get game() { return game; }, get world() { return world; }, get scene() { return world?.scene; }, get field() { return field; }, get state() { return state; }, set state(v) { state = v; }, get wanted() { return picked; },
-  camera, keys, renderer, start, S, height: (x, z, y) => field.height(x, z, y), look(y, p) { yaw = y; pitch = p; }, set fire(v) { firing = v; clicked = v; }, set aim(v) { aiming = v; }, updatePlayer,
+  camera, keys, renderer, S, deploy, get side() { return side(); },
+  /** Pick an army by number, as its button in the menu does; it takes effect with the next start(). */
+  pickTeam(i) { chips[i].r.click(); },
+  /** Start a match and go straight in at the base. */
+  async start() { await start(); if (state === 'deploy') enter(null); },
+  height: (x, z, y) => field.height(x, z, y), look(y, p) { yaw = y; pitch = p; }, set fire(v) { firing = v; clicked = v; }, set aim(v) { aiming = v; }, updatePlayer,
   /** Load a level by id, as picking its card does. */
-  load(id) { picked = id; const i = $('levels').querySelector(`[value="${id}"]`); if (i) i.checked = true; show('menu'); state = 'menu'; $('hint').textContent = LEVELS.find(l => l.id === id)?.hint ?? ''; return loadLevel(id); },
+  load(id) { picked = id; const i = $('levels').querySelector(`[value="${id}"]`); if (i) i.checked = true; show('menu'); state = 'menu'; back = 'play'; opening = false; describe(); return loadLevel(id); },
   freeCam, hideSoldiers(on) { game.troops.visible = fx.group.visible = !on; }, hideProps(on) { game.props.visible = !on; }, hideHud(on) { document.body.classList.toggle('bare', on); },
   /** Distance from each base to each flag, in units; null means no way there. */
   routes() { return game.points.map(p => ({ id: p.id, y: +(p.y / S).toFixed(2), room: p.cells.length, from: game.base.map(b => { const d = b.map(c => p.flow.dist[c]); return !d.length || Math.max(...d) > 1e8 ? null : Math.round(Math.min(...d)); }) })); },

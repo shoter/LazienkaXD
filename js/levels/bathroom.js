@@ -36,7 +36,7 @@ export default {
     sun: { color: 0xfff0d8, intensity: 2.3, dir: [.42, 1, -.55] },
     lamps: LEAKS.map(z => ({ x: 0, y: 2.45, z, color: 0xffd9a0, intensity: 200, range: 3, decay: 1.7 })),
   },
-  text: { win: ['Bathroom secured', 'The Tan army is down the drain.'], lose: ['Washed out', 'Tan holds the bathroom. Regroup and try again.'] },
+  text: { win: ['Bathroom secured', 'The {foe} army is down the drain.'], lose: ['Washed out', '{foe} holds the bathroom. Regroup and try again.'] },
   menuCamera(t) { const a = t * .05 + 2.2; return { position: [Math.sin(a) * .65 + .1, .85 + Math.sin(t * .11) * .2, Math.cos(a) * 1.3 + .1], lookAt: [.1, .1, Math.cos(a) * -.2], fov: 58 }; },
   thumbCamera: { position: [.62, 1.0, .95], lookAt: [-.4, .2, -.95], fov: 55 },
   build,

@@ -9,6 +9,7 @@ const WASH = .0026, PITCH = .066; // between two lights of a strip
 export class RoomLight {
   /** panes: [{ x, y: [lo, hi], z: [lo, hi] }] facing -x. walls: boxes [x0, y0, z0, x1, y1, z1] that stop daylight. */
   constructor(panes, walls) {
+    this.day = this.fill = 1; this.lamps = []; // evening: turn the daylight and the general light down and hang lamps [{ x, y, z, color, power }]
     this.dots = []; this.runs = []; this.boxes = walls.map(b => [...b]); this.samples = [];
     for (const { x, y, z } of panes) {
       const n = Math.round((y[1] - y[0]) / .2), m = Math.max(2, Math.round((z[1] - z[0]) / .2)), area = (y[1] - y[0]) * (z[1] - z[0]) / n / m;
@@ -39,8 +40,10 @@ export class RoomLight {
   }
   /** Light arriving at point p of a surface facing n. */
   at(p, n, daylight, ambient, soft, out, red = 1) {
-    const near = Math.exp(-Math.hypot(p[0] - 1.8, (p[2] + .8) * .8) / 2.2), fill = ambient * (.62 + .75 * near) * (.86 + .14 * n[1]);
+    const near = Math.exp(-Math.hypot(p[0] - 1.8, (p[2] + .8) * .8) / 2.2), fill = this.fill * ambient * (.62 + .75 * near) * (.86 + .14 * n[1]);
     let r = AMBIENT[0] * fill, g = AMBIENT[1] * fill, b = AMBIENT[2] * fill;
+    daylight *= this.day;
+    for (const l of this.lamps) { const dx = l.x - p[0], dy = l.y - p[1], dz = l.z - p[2], d2 = dx * dx + dy * dy + dz * dz, e = (l.power ?? 1) * ambient * (.25 + .75 * Math.max(0, (dx * n[0] + dy * n[1] + dz * n[2]) / Math.sqrt(d2 + .01))) / (1 + d2 / 4), c = l.rgb ||= new THREE.Color(l.color ?? 0xfff0dc); r += c.r * e; g += c.g * e; b += c.b * e; }
     if (daylight) for (const s of this.samples) {
       const dx = s[0] - p[0], dy = s[1] - p[1], dz = s[2] - p[2], d2 = dx * dx + dy * dy + dz * dz + soft, d = Math.sqrt(d2), c = (dx * n[0] + dy * n[1] + dz * n[2]) / d;
       if (c <= 0 || dx <= 0 || !this.clear(p, s)) continue;

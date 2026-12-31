@@ -2,12 +2,12 @@
 import * as THREE from 'three';
 import { S, STEP, BODY } from './kit.js';
 import { buildNav } from './nav.js';
-import { makeSoldier, TEAM_COLOR } from './soldiers.js';
+import { makeSoldier, keep } from './soldiers.js';
+import { TEAMS, teamOf, shapePath } from './teams.js';
 import { play } from './audio.js';
 
-export const TEAM_SIZE = 12, START_TICKETS = 250, EYE = 1.6;
+export const TEAM_SIZE = 12, START_TICKETS = 250, EYE = 1.6, RESPAWN = 4; // RESPAWN: seconds the player waits
 const G = 24, HIT_R = .4, POINT_R = .23; // POINT_R: default capture radius in metres
-const NAMES = [['Sprue', 'Flash', 'Moss', 'Pickle', 'Basil', 'Fern', 'Lime', 'Olive', 'Clover', 'Sage', 'Kiwi', 'Mint'], ['Biscuit', 'Dusty', 'Toffee', 'Crumb', 'Latte', 'Sandy', 'Waffle', 'Peanut', 'Caramel', 'Cork', 'Mustard', 'Rusk']];
 const KINDS = ['rifle', 'rifle', 'mg', 'rifle', 'bazooka', 'sniper', 'rifle', 'mg', 'rifle', 'rifle', 'bazooka', 'sniper'];
 export const WEAPONS = {
   rifle: { label: 'M16', dmg: 20, rate: .11, mag: 30, reserve: Infinity, reload: 1.5, spread: .012, auto: true, recoil: .006, sound: 'rifle', zoom: 46 },
@@ -20,6 +20,8 @@ const AIW = {
 };
 export const DIFF = { easy: { err: 1.6, dmg: .45 }, normal: { err: 1.1, dmg: .7 }, hard: { err: .8, dmg: 1.0 } };
 
+const PLAIN = { err: 1.1 }; // aim of the player's own side, and of everyone while the computer plays by itself
+
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z), rand = (a, b) => a + Math.random() * (b - a), pick = a => a[Math.random() * a.length | 0];
 const INF = 1e6, gauss = () => (Math.random() + Math.random() + Math.random() - 1.5) * 1.15;
 const tmp = V(), tmp2 = V();
@@ -27,39 +29,48 @@ const tmp = V(), tmp2 = V();
 export class Game {
   /** world: what buildStage() returns. Everything about the room comes from there. */
   constructor(scene, world, fx, hooks) {
-    const { level, field } = world, nav = buildNav(field), { cellsWhere } = nav;
-    Object.assign(this, { scene, world, fx, hooks, field, nav, level }); this.startTickets = level.tickets ?? START_TICKETS;
+    const { level, field } = world, nav = buildNav(field), { cellsWhere } = nav, teams = this.teams = Math.max(2, Math.min(TEAMS.length, level.teams ?? 2)), size = this.size = Math.min(TEAM_SIZE, level.teamSize ?? TEAM_SIZE);
+    Object.assign(this, { scene, world, fx, hooks, field, nav, level }); this.startTickets = level.tickets ?? START_TICKETS; this.sides = Array.from({ length: teams }, (_, t) => t);
     this.troops = new THREE.Group(); this.props = new THREE.Group(); scene.add(this.troops, this.props);
+    // A flag's `side` has raised it by `cap` (0..1); `owner` holds it once cap has reached 1, until it is back at 0.
     this.points = level.points.map(p => {
       const x = p.x * S, z = p.z * S, y = field.height(x, z, p.y === undefined ? Infinity : p.y * S + STEP);
-      return { ...p, x, y, z, r: (p.radius ?? POINT_R) * S, cap: p.owner === 0 ? 1 : p.owner === 1 ? -1 : 0, start: p.owner, flow: nav.flowTo(x, z, y), cell: nav.cellAt(x, z, y), count: [0, 0] };
+      return { ...p, x, y, z, r: (p.radius ?? POINT_R) * S, side: p.owner, cap: p.owner < 0 ? 0 : 1, start: p.owner, flow: nav.flowTo(x, z, y), cell: nav.cellAt(x, z, y), count: this.sides.map(() => 0) };
     });
-    // AI walks to within `hold` of a flag and wanders over `cells` around it.
-    for (const p of this.points) { p.hold = Math.min(4.2, p.r + .1); const reach = Math.min(5.2, p.r + 1.1); p.cells = cellsWhere((x, z, y, i) => Math.hypot(x - p.x, z - p.z) < reach && Math.abs(y - p.y) < 2 && p.flow.dist[i] < 14); }
-    const sides = [level.spawns.green, level.spawns.tan], inside = (r, x, y, z) => x > (r.x0 ?? -INF) * S && x < (r.x1 ?? INF) * S && z > (r.z0 ?? -INF) * S && z < (r.z1 ?? INF) * S && Math.abs(y - (r.y ?? 0) * S) < 1;
+    // AI walks to within `hold` of a flag and wanders over `cells` around it. `near`: where the player can come back.
+    for (const p of this.points) {
+      p.hold = Math.min(4.2, p.r + .1); const reach = Math.min(5.2, p.r + 1.1); p.cells = cellsWhere((x, z, y, i) => Math.hypot(x - p.x, z - p.z) < reach && Math.abs(y - p.y) < 2 && p.flow.dist[i] < 14);
+      p.near = cellsWhere((x, z, y, i) => Math.hypot(x - p.x, z - p.z) < 9 && Math.abs(y - p.y) < 2 && p.flow.dist[i] < 18);
+    }
+    const sides = this.sides.map(t => level.spawns[TEAMS[t].key]), inside = (r, x, y, z) => x > (r.x0 ?? -INF) * S && x < (r.x1 ?? INF) * S && z > (r.z0 ?? -INF) * S && z < (r.z1 ?? INF) * S && Math.abs(y - (r.y ?? 0) * S) < 1;
     // Only cells with a way out: a region may also cover low clutter nobody can step off.
     this.base = sides.map(b => cellsWhere((x, z, y, i) => this.points.some(p => p.flow.dist[i] < 1e8) && b.regions.some(r => inside(r, x, y, z))));
     this.facing = sides.map(b => Math.atan2(...b.facing));
-    // How far forward each flag lies, seen from either base; reinforcements prefer the front.
-    const mid = this.base.map(b => b.reduce((m, c) => [m[0] + nav.cellX(c) / b.length, m[1] + nav.cellZ(c) / b.length], [0, 0])), ax = mid[1][0] - mid[0][0], az = mid[1][1] - mid[0][1];
-    for (const p of this.points) p.forward = p.x * ax + p.z * az;
+    /** Middle of each base, on a cell of it, for the map. */
+    this.home = this.base.map(b => { const m = b.reduce((m, c) => [m[0] + nav.cellX(c) / b.length, m[1] + nav.cellZ(c) / b.length], [0, 0]), far = c => Math.hypot(nav.cellX(c) - m[0], nav.cellZ(c) - m[1]), c = b.reduce((a, c) => a < 0 || far(c) < far(a) ? c : a, -1); return { mx: m[0], mz: m[1], cell: c, x: c < 0 ? 0 : nav.cellX(c), y: c < 0 ? 0 : nav.cellY(c), z: c < 0 ? 0 : nav.cellZ(c) }; });
+    // How far forward each flag lies, seen from either base; with two sides, reinforcements prefer the front.
+    const [h0, h1] = this.home, ax = h1.mx - h0.mx, az = h1.mz - h0.mz; for (const p of this.points) p.forward = p.x * ax + p.z * az;
     this.followFlow = null; this.followT = 0;
+    this.me = 0; // the player's side
     this.soldiers = []; this.shots = []; this.pickups = []; this.diff = DIFF.normal; this.listener = V();
-    for (let t = 0; t < 2; t++) for (let i = 0; i < TEAM_SIZE; i++) {
+    for (const t of this.sides) for (let i = 0; i < size; i++) {
       const kind = KINDS[i], m = makeSoldier(t, kind); this.troops.add(m.root);
-      this.soldiers.push({ team: t, i, kind, name: `Pvt. ${NAMES[t][i]}`, m, pos: V(), vel: V(), yaw: 0, pitch: 0, hp: 100, alive: false, isPlayer: false, walk: 0, kills: 0, deaths: 0, gait: 0 });
+      this.soldiers.push({ team: t, i, kind, name: '', m, pos: V(), vel: V(), yaw: 0, pitch: 0, hp: 100, alive: false, isPlayer: false, walk: 0, kills: 0, deaths: 0, gait: 0 });
     }
     this.rover = this.makeRover(); this.player = this.soldiers[0]; this.flags(); this.makePickups(); this.reset(false);
   }
-  reset(withPlayer) {
-    this.tickets = [this.startTickets, this.startTickets]; this.time = 0; this.bleed = 0; this.over = false; this.leakStage = 0; this.squad = false; this.hurtT = 0; this.order = []; this.orderT = 20;
-    for (const p of this.points) { p.owner = p.start; p.cap = p.start === 0 ? 1 : p.start === 1 ? -1 : 0; this.paintFlag(p); }
+  /** withPlayer: the first soldier of side `team` becomes the player's and stays out of the battle until deploy() puts it in. */
+  reset(withPlayer, team = this.me) {
+    this.me = team; this.player = this.soldiers[team * this.size];
+    const zero = () => this.sides.map(() => 0); this.tickets = this.sides.map(() => this.startTickets); this.live = this.sides.map(() => true); this.own = zero(); this.bleed = zero(); this.winner = -1; this.outAt = this.sides.map(() => Infinity);
+    this.time = 0; this.over = false; this.leakStage = 0; this.squad = false; this.hurtT = 0; this.order = []; this.orderT = 20;
+    for (const p of this.points) { p.owner = p.side = p.start; p.cap = p.start < 0 ? 0 : 1; p.count = zero(); if (p.start >= 0) this.own[p.start]++; this.paintFlag(p); }
     for (const s of this.shots) this.troops.remove(s.mesh); this.shots = [];
     for (const p of this.pickups) p.wait = 0;
     if (this.rover) { Object.assign(this.rover, { s: 0, wait: this.rover.first, on: false }); this.placeRover(1); }
     for (const p of this.world.puddles) p.r = p.base;
-    for (const s of this.soldiers) { s.isPlayer = withPlayer && s === this.player; s.kills = s.deaths = 0; this.spawn(s, true); }
-    this.player.name = withPlayer ? 'You' : 'Pvt. ' + NAMES[0][0];
+    for (const s of this.soldiers) { s.isPlayer = withPlayer && s === this.player; s.name = s.isPlayer ? 'You' : 'Pvt. ' + TEAMS[s.team].names[s.i]; s.m.up.visible = true; for (const l of s.m.legs) l.visible = true; s.kills = s.deaths = 0; this.spawn(s, true); }
+    if (withPlayer) { const s = this.player; s.alive = false; s.deadT = 99; s.fall = 0; s.fallDir = -1; s.m.root.visible = false; }
   }
 
   // ---------------------------------------------------------------- props
@@ -67,12 +78,18 @@ export class Game {
     const pole = new THREE.CylinderGeometry(.07, .07, 6, 8), cloth = new THREE.PlaneGeometry(2.4, 1.4, 8, 1), rg = new THREE.RingGeometry(POINT_R * S - .25, POINT_R * S, 64); rg.rotateX(-Math.PI / 2);
     for (const p of this.points) {
       const g = new THREE.Group(), a = new THREE.Mesh(pole, new THREE.MeshStandardMaterial({ color: 0xe5c792, roughness: .7 })); a.position.y = 3; a.castShadow = true;
-      p.cloth = new THREE.Mesh(cloth.clone(), new THREE.MeshStandardMaterial({ side: THREE.DoubleSide, roughness: .8 })); p.cloth.position.set(1.25, 5.2, 0); p.cloth.castShadow = true;
+      p.cloth = new THREE.Mesh(cloth.clone(), new THREE.MeshStandardMaterial({ side: THREE.DoubleSide, roughness: .8, map: this.emblem(-1) })); p.cloth.position.set(1.25, 5.2, 0); p.cloth.castShadow = true;
       p.ring = new THREE.Mesh(rg, new THREE.MeshBasicMaterial({ transparent: true, opacity: .55, depthWrite: false })); p.ring.position.y = .32; const k = p.r / (POINT_R * S); p.ring.scale.set(k, 1, k);
       g.add(a, p.cloth, p.ring); g.position.set(p.x, p.y, p.z); this.props.add(g); this.paintFlag(p);
     }
   }
-  paintFlag(p) { const c = p.owner < 0 ? 0xe9e6dc : TEAM_COLOR[p.owner]; p.cloth.material.color.setHex(c); p.ring.material.color.setHex(c); }
+  /** A flag carries its side's shape as well as the colour; nobody's flag is plain. */
+  emblem(t) {
+    const all = this.emblems ||= {}; if (all[t]) return all[t]; const c = document.createElement('canvas'), team = teamOf(t); c.width = 240; c.height = 140; const g = c.getContext('2d'), css = '#' + team.flag.toString(16).padStart(6, '0'); g.fillStyle = css; g.fillRect(0, 0, 240, 140);
+    if (t >= 0) { g.fillStyle = '#fffbe8'; shapePath(g, team.shape, 120, 70, 38); g.fill(); g.fillStyle = css; shapePath(g, team.shape, 120, 70, 21); g.fill(); }
+    const tex = all[t] = new THREE.CanvasTexture(c); tex.colorSpace = THREE.SRGBColorSpace; return tex;
+  }
+  paintFlag(p) { p.cloth.material.map = this.emblem(p.owner); p.ring.material.color.setHex(teamOf(p.owner).flag); }
   makePickups() {
     const red = new THREE.MeshStandardMaterial({ color: 0xd43a2c, roughness: .4 }), white = new THREE.MeshStandardMaterial({ color: 0xf5f3ec, roughness: .5 }), olive = new THREE.MeshStandardMaterial({ color: 0x4d5a2b, roughness: .5 }), gold = new THREE.MeshStandardMaterial({ color: 0xe9b93a, roughness: .3, metalness: .6 });
     const b = (w, h, d, m, x = 0, y = 0, z = 0) => { const o = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), m); o.position.set(x, y, z); o.castShadow = true; return o; };
@@ -84,31 +101,57 @@ export class Game {
   }
 
   // ---------------------------------------------------------------- lifecycle
-  spawn(s, first) {
-    let cells = this.base[s.team];
-    if (!first) {
-      const own = this.points.filter(p => p.owner === s.team && !p.count[1 - s.team] && !this.soldiers.some(e => e.alive && e.team !== s.team && Math.hypot(e.pos.x - p.x, e.pos.z - p.z) < 12));
-      if (own.length && Math.random() < .75) { own.sort((a, b) => (s.team ? 1 : -1) * (a.forward - b.forward)); cells = (s.isPlayer || Math.random() < .6 ? own.find(p => !p.quiet) : pick(own))?.cells ?? cells; }
+  /** Enemies of a side standing at a flag. */
+  foes(p, team) { let n = 0; for (const t of this.sides) if (t !== team) n += p.count[t]; return n; }
+  /** Whether a side can bring soldiers in at a flag: it holds it and nobody is taking it. */
+  canSpawn(p, team = this.me) { return p.owner === team && !this.foes(p, team); }
+  /** Cells to come in at: a few tries for one that no enemy looks at and nobody stands on, or else the least bad. */
+  cover(cells, team) {
+    let best = -1, bv = Infinity; const { cellX, cellY, cellZ } = this.nav, p = V(), foes = this.soldiers.filter(e => e.alive && e.team !== team);
+    for (let k = 0; k < 14 && bv > 0; k++) {
+      const c = pick(cells); p.set(cellX(c), cellY(c), cellZ(c)); let v = 0; for (const o of this.soldiers) if (o.alive && o.team === team && o.pos.distanceTo(p) < 1.2) v += .5;
+      for (const e of foes) { const d = e.pos.distanceTo(p); if (d < 45 && this.sees(e, { pos: p })) v += 2 + 20 / (d + 2); } if (v < bv) { bv = v; best = c; }
     }
-    if (!cells.length) cells = this.base[s.team];
-    const c = pick(cells), { cellX, cellY, cellZ } = this.nav; const inside = (v, half) => Math.max(.5 - half, Math.min(half - .5, v + rand(-.3, .3))); s.pos.set(inside(cellX(c), this.field.hx), cellY(c), inside(cellZ(c), this.field.hz)); s.pos.y = this.field.height(s.pos.x, s.pos.z, cellY(c) + STEP); s.vel.set(0, 0, 0);
-    s.hp = 100; s.alive = true; s.downT = s.safeT = 0; s.yaw = this.facing[s.team]; s.pitch = 0; s.grounded = true; s.born = this.time; s.hurtT = -9;
-    s.target = null; s.goal = null; s.think = rand(0, .4); s.shotT = 0; s.burst = 0; s.goalT = 0; s.strafe = 0; s.strafeT = 0; s.stuck = 0; s.sideT = 0; s.nadeT = rand(6, 16); s.wander = null; s.seen = 0;
+    return best;
+  }
+  /** Pictures on the flags that are not in use right now would be missed when the scene is cleared. */
+  dispose() { for (const t of Object.values(this.emblems || {})) t.dispose(); }
+  /** Where the computer brings a soldier back. */
+  reinforce(s) {
+    const own = this.points.filter(p => this.canSpawn(p, s.team) && !this.soldiers.some(e => e.alive && e.team !== s.team && Math.hypot(e.pos.x - p.x, e.pos.z - p.z) < 12)); if (!own.length || Math.random() >= .75) return null;
+    if (this.teams === 2) own.sort((a, b) => (s.team ? 1 : -1) * (a.forward - b.forward));
+    else { const front = p => { let d = INF; for (const q of this.points) if (q.owner !== s.team) d = Math.min(d, q.flow.dist[p.cell]); return d; }; for (const p of own) p.front = front(p); own.sort((a, b) => a.front - b.front); }
+    return Math.random() < .6 ? own.find(p => !p.quiet) ?? null : pick(own);
+  }
+  /** Seconds until the player may come back. */
+  get respawnIn() { return this.player.alive ? 0 : RESPAWN - this.player.deadT; }
+  /** The player's choice: a flag, or null for the base. Answers false when that flag cannot be used. */
+  deploy(p) { const s = this.player; if (s.alive || this.over || p && !this.canSpawn(p)) return false; this.spawn(s, !p, p); return true; }
+  spawn(s, first, at) {
+    at ??= first ? null : this.reinforce(s); let cells = (s.isPlayer ? at?.near : at?.cells) ?? this.base[s.team]; if (!cells.length) cells = this.base[s.team];
+    const c = s.isPlayer || this.teams > 2 && !first ? this.cover(cells, s.team) : pick(cells), { cellX, cellY, cellZ } = this.nav, f = this.field; const inside = (v, lo, hi) => Math.max(.5 + lo, Math.min(hi - .5, v + rand(-.3, .3))); s.pos.set(inside(cellX(c), f.x0, f.x1), cellY(c), inside(cellZ(c), f.z0, f.z1)); s.pos.y = f.height(s.pos.x, s.pos.z, cellY(c) + STEP); s.vel.set(0, 0, 0);
+    s.hp = 100; s.alive = true; s.downT = s.safeT = 0; s.yaw = at && s.isPlayer ? this.outlook(c, s.team) ?? this.facing[s.team] : this.facing[s.team]; s.pitch = 0; s.grounded = true; s.born = this.time; s.hurtT = -9;
+    s.target = null; s.goal = null; s.think = rand(0, .4); s.shotT = 0; s.burst = 0; s.goalT = 0; s.strafe = 0; s.strafeT = 0; s.stuck = 0; s.sideT = 0; s.escN = -1; s.escT = 0; s.nadeT = rand(6, 16); s.wander = null; s.seen = 0;
     const m = s.m; m.root.visible = true; m.body.rotation.set(0, 0, 0); m.body.position.set(0, 0, 0); m.body.scale.set(1, 1, 1);
     if (s.isPlayer) { s.weapon = 'rifle'; s.ammo = {}; for (const k in WEAPONS) s.ammo[k] = [WEAPONS[k].mag, WEAPONS[k].reserve]; s.nades = 3; s.reloadT = 0; m.setKind('rifle'); this.hooks.spawned?.(s); } else m.setKind(s.kind);
+  }
+  /** Direction from a cell along the way to the nearest flag the side does not hold. */
+  outlook(c, team) {
+    const { cellX, cellZ } = this.nav; let flow = null, d = 1e8; for (const p of this.points) if (p.owner !== team && p.flow.dist[c] < d) { d = p.flow.dist[c]; flow = p.flow; } if (!flow) return null;
+    let n = c; for (let k = 0; k < 7 && flow.next[n] >= 0; k++) n = flow.next[n]; return n === c ? null : Math.atan2(cellX(n) - cellX(c), cellZ(n) - cellZ(c));
   }
   sound(name, p, vol = 1) { const d = p.distanceTo(this.listener); const r = this.listenRight; play(name, vol / (1 + d * d * .006), r ? tmp.copy(p).sub(this.listener).dot(r) / (d + 2) : 0); }
   damage(s, amt, by, dir, head) {
     if (!s.alive || this.over) return;
     if (s.isPlayer) amt *= this.diff.dmg; if (this.time - s.born < 1.5) return;
-    s.hp -= amt; s.hurtT = this.time; this.fx.emit(s.pos.x, s.pos.y + 1.1, s.pos.z, 4, TEAM_COLOR[s.team], 4, .07, .5);
+    s.hp -= amt; s.hurtT = this.time; this.fx.emit(s.pos.x, s.pos.y + 1.1, s.pos.z, 4, TEAMS[s.team].flag, 4, .07, .5);
     if (s.isPlayer) this.hooks.hurt?.(by); if (by?.isPlayer) this.hooks.hit?.(s.hp <= 0, head);
     if (!s.isPlayer && by && by.team !== s.team && !s.target) { s.target = by; s.seen = 0; }
     if (s.hp > 0) return;
     s.alive = false; s.deadT = 0; s.deaths++; s.fall = rand(-1, 1); s.fallDir = Math.random() < .7 ? -1 : 1;
     if (by && by !== s && by.team !== s.team) by.kills++;
     this.tickets[s.team] = Math.max(0, this.tickets[s.team] - 1);
-    this.fx.emit(s.pos.x, s.pos.y + 1, s.pos.z, 12, TEAM_COLOR[s.team], 6, .11, .9); if (s.isPlayer) s.m.setKind(s.weapon);
+    this.fx.emit(s.pos.x, s.pos.y + 1, s.pos.z, 12, TEAMS[s.team].flag, 6, .11, .9); if (s.isPlayer) s.m.setKind(s.weapon);
     this.hooks.kill?.(by, s, head);
   }
 
@@ -116,7 +159,7 @@ export class Game {
   slowAt(p) { let k = 1; for (const w of this.world.wet) if (w.slow < k && Math.abs(p.y - w.y) < .5 && Math.hypot(p.x - w.x, p.z - w.z) < w.r) k = w.slow; return k; }
   move(s, vx, vz, dt) {
     const f = this.field, p = s.pos, top = p.y + STEP, height = (x, z) => f.height(x, z, top);
-    const blocked = (x, z) => { if (Math.abs(x) > f.hx - .45 || Math.abs(z) > f.hz - .45) return true; const g = height(x, z); return g > top || f.headroom(x, z, top) - Math.max(g, p.y) < BODY; };
+    const blocked = (x, z) => { if (x < f.x0 + .45 || x > f.x1 - .45 || z < f.z0 + .45 || z > f.z1 - .45) return true; const g = height(x, z); return g > top || f.headroom(x, z, top) - Math.max(g, p.y) < BODY; };
     let hit = false;
     const nx = p.x + vx * dt, nz = p.z + vz * dt, ox = Math.sign(vx) * .38, oz = Math.sign(vz) * .38;
     if (vx) { if (!blocked(nx, p.z) && !blocked(nx + ox, p.z)) p.x = nx; else hit = true; }
@@ -151,11 +194,11 @@ export class Game {
     this.fx.tracer(from, end); if (h) this.damage(h.s, dmg * (h.head ? 2 : 1), s, dir, h.head); else if (w < range) this.fx.emit(end.x, end.y, end.z, 3, 0xd8dcd8, 3, .06, .35);
   }
   rocket(s, from, dir, dmg) {
-    const mesh = new THREE.Mesh(Game.rg ||= new THREE.ConeGeometry(.12, .6, 10).rotateX(Math.PI / 2), Game.rm ||= new THREE.MeshStandardMaterial({ color: 0x4b5030, roughness: .5 })); mesh.position.copy(from); mesh.quaternion.setFromUnitVectors(V(0, 0, 1), dir); this.troops.add(mesh);
+    const mesh = new THREE.Mesh(Game.rg ||= keep(new THREE.ConeGeometry(.12, .6, 10).rotateX(Math.PI / 2)), Game.rm ||= keep(new THREE.MeshStandardMaterial({ color: 0x4b5030, roughness: .5 }))); mesh.position.copy(from); mesh.quaternion.setFromUnitVectors(V(0, 0, 1), dir); this.troops.add(mesh);
     this.shots.push({ type: 'rocket', mesh, vel: dir.clone().multiplyScalar(38), life: 4, by: s, dmg }); this.sound('rocket', from);
   }
   grenade(s, from, vel) {
-    const mesh = new THREE.Mesh(Game.gg ||= new THREE.SphereGeometry(.16, 12, 10).scale(1, 1.25, 1), Game.rm ||= new THREE.MeshStandardMaterial({ color: 0x4b5030, roughness: .5 })); mesh.position.copy(from); mesh.castShadow = true; this.troops.add(mesh);
+    const mesh = new THREE.Mesh(Game.gg ||= keep(new THREE.SphereGeometry(.16, 12, 10).scale(1, 1.25, 1)), Game.rm ||= keep(new THREE.MeshStandardMaterial({ color: 0x4b5030, roughness: .5 }))); mesh.position.copy(from); mesh.castShadow = true; this.troops.add(mesh);
     this.shots.push({ type: 'nade', mesh, vel, life: 2.1, by: s, dmg: 105 });
   }
   explode(p, by, dmg) {
@@ -174,7 +217,7 @@ export class Game {
         if (h || w < sp * dt + .2) { p.addScaledVector(d, h ? h.t : w); boom = true; } else p.addScaledVector(s.vel, dt); this.fx.emit(p.x, p.y, p.z, 1, 0xd8d4c8, .6, .14, .5, .3, -1);
       } else {
         s.vel.y -= G * .8 * dt; const n = p.clone().addScaledVector(s.vel, dt);
-        if (Math.abs(n.x) > f.hx - .2) { s.vel.x *= -.4; n.x = p.x; } if (Math.abs(n.z) > f.hz - .2) { s.vel.z *= -.4; n.z = p.z; }
+        if (n.x < f.x0 + .2 || n.x > f.x1 - .2) { s.vel.x *= -.4; n.x = p.x; } if (n.z < f.z0 + .2 || n.z > f.z1 - .2) { s.vel.z *= -.4; n.z = p.z; }
         const c = f.headroom(n.x, n.z, p.y) - .18; if (n.y > c && s.vel.y > 0) { s.vel.y *= -.35; n.y = Math.min(p.y, c); }
         const g = f.heightNear(n.x, n.z, p.y) + .18; if (n.y < g) { if (g - p.y > .5) { s.vel.x *= -.4; s.vel.z *= -.4; n.x = p.x; n.z = p.z; } else { n.y = g; s.vel.y = Math.abs(s.vel.y) * .35; s.vel.x *= .65; s.vel.z *= .65; } }
         p.copy(n); s.mesh.rotation.x += dt * 9;
@@ -218,33 +261,42 @@ export class Game {
   chooseGoal(s) {
     let best = null, bv = 1e9; const c = this.nav.cellAt(s.pos.x, s.pos.z, s.pos.y); if (c < 0) return this.points[this.points.length >> 1];
     for (const p of this.points) {
-      let v = Math.min(200, p.flow.dist[c]) * (this.level.farsight ?? .8) + rand(0, 42); const foe = p.count[1 - s.team];
-      if (p.owner !== s.team) v -= 26; else if (foe || Math.abs(p.cap) < .95) v -= 30; else v += 34;
+      let v = Math.min(this.teams > 2 ? 400 : 200, p.flow.dist[c]) * (this.level.farsight ?? .8) + rand(0, 42); const foe = this.foes(p, s.team);
+      if (p.owner !== s.team) v -= 26; else if (foe || p.cap < .95) v -= 30; else v += 34;
+      if (this.teams > 2 && p.owner >= 0 && p.owner !== s.team) v -= this.lead(p.owner) * (this.level.grudge ?? 14); // rather trouble the strong than finish off the weak
       if (this.order[s.team] === p && s.i % 3) v -= 70;
       const mates = this.soldiers.reduce((n, a) => n + (a !== s && a.alive && a.team === s.team && a.goal === p), 0); v += mates * 9;
       if (v < bv) { bv = v; best = p; }
     }
     return best;
   }
+  /** Seconds a computer soldier stays away. With more than two sides, the further one is ahead the longer its new soldiers take: whoever sits in a quiet corner would run away with the match. */
+  delay(s) { return 5 + s.i * .25 + (this.teams > 2 ? Math.max(0, this.lead(s.team)) * (this.level.handicap ?? 2) : 0); }
+  /** Flags a side holds beyond an equal share of all that are held. */
+  lead(t) { const n = this.live.filter(Boolean).length; return this.own[t] - this.own.reduce((a, b) => a + b, 0) / n; }
   /** Levels with `push` (seconds): that often each side picks a flag it does not hold, and two soldiers in three go for it together. */
   orders(dt) {
     if (!this.level.push || (this.orderT -= dt) > 0) return; this.orderT = this.level.push * rand(.8, 1.2);
-    this.order = [0, 1].map(t => pick(this.points.filter(p => p.owner !== t)) ?? null);
+    this.order = this.sides.map(t => {
+      const open = this.points.filter(p => p.owner !== t); if (this.teams === 2) return pick(open) ?? null;
+      const from = [this.home[t].cell, ...this.points.filter(p => p.owner === t).map(p => p.cell)], v = p => Math.min(...from.map(c => p.flow.dist[c])) - (p.owner < 0 ? 0 : this.lead(p.owner) * (this.level.grudge ?? 14) * 2) + rand(0, 60);
+      return open.map(p => [v(p), p]).sort((a, b) => a[0] - b[0])[0]?.[1] ?? null;
+    });
     for (const s of this.soldiers) if (s.i % 3 && this.order[s.team]) s.goalT = Math.min(s.goalT, rand(0, 3));
   }
   ai(s, dt) {
-    const w = AIW[s.kind], cfg = s.team ? this.diff : { err: 1.1 }, p = s.pos, { cellAt, cellX, cellZ } = this.nav;
+    const w = AIW[s.kind], cfg = this.player.isPlayer && s.team !== this.me ? this.diff : PLAIN, p = s.pos, { cellAt, cellX, cellZ } = this.nav;
     s.think -= dt; s.goalT -= dt; s.shotT -= dt; s.nadeT -= dt;
     if (s.think <= 0) {
       s.think = rand(.22, .42);
       const c = []; for (const e of this.soldiers) if (e.alive && e.team !== s.team) { const d = e.pos.distanceTo(p); if (d < w.range) c.push([d + (e === s.target ? -4 : 0), e]); }
-      c.sort((a, b) => a[0] - b[0]); let t = null; for (let i = 0; i < Math.min(4, c.length); i++) if (this.sees(s, c[i][1])) { t = c[i][1]; break; }
+      c.sort((a, b) => a[0] - b[0]); let t = null; for (let i = 0; i < Math.min(this.teams > 2 ? 6 : 4, c.length); i++) if (this.sees(s, c[i][1])) { t = c[i][1]; break; }
       if (t !== s.target) { s.target = t; s.seen = 0; }
-      const done = s.goal && s.goal.owner === s.team && Math.abs(s.goal.cap) > .95 && !s.goal.count[1 - s.team];
+      const done = s.goal && s.goal.owner === s.team && s.goal.cap > .95 && !this.foes(s.goal, s.team);
       if (!s.goal || s.goalT <= 0 || (done && Math.random() < .12)) { s.goal = this.chooseGoal(s); s.goalT = rand(14, 26); s.wander = null; }
     }
     let mx = 0, mz = 0, speed = 5.2; const t = s.target?.alive ? s.target : null;
-    const follow = s.follow && this.squad && this.followFlow, inPoint = s.goal && Math.hypot(p.x - s.goal.x, p.z - s.goal.z) < s.goal.hold && Math.abs(p.y - s.goal.y) < 2.5;
+    const follow = s.follow && this.squad && this.followFlow && this.followFlow.dist[cellAt(p.x, p.z, p.y)] < this.nav.INF, inPoint = s.goal && Math.hypot(p.x - s.goal.x, p.z - s.goal.z) < s.goal.hold && Math.abs(p.y - s.goal.y) < 2.5;
     const flow = follow ? this.followFlow : s.goal?.flow; let travel = true;
     if (follow && p.distanceTo(this.player.pos) < 4.5) travel = false;
     if (t) {
@@ -255,8 +307,11 @@ export class Game {
       travel = false; if (!s.wander || Math.random() < dt * .25) s.wander = pick(s.goal.cells); const dx = cellX(s.wander) - p.x, dz = cellZ(s.wander) - p.z, l = Math.hypot(dx, dz); if (l > .6) { mx = dx / l; mz = dz / l; speed = 2.6; }
     }
     if (travel && flow) {
-      const c = cellAt(p.x, p.z, p.y); let n = c >= 0 ? flow.next[c] : -1; if (c >= 0 && n < 0 && c !== flow.goal) n = this.nav.escape[c];
-      if (n >= 0) { const n2 = flow.next[n]; const off = Math.hypot(cellX(c) - p.x, cellZ(c) - p.z); let tx = cellX(n), tz = cellZ(n); if (off > .95) { tx = cellX(c); tz = cellZ(c); } else if (n2 >= 0) { tx = tx * .6 + cellX(n2) * .4; tz = tz * .6 + cellZ(n2) * .4; } const dx = tx - p.x, dz = tz - p.z, l = Math.hypot(dx, dz) || 1; mx = dx / l; mz = dz / l; }
+      const c = cellAt(p.x, p.z, p.y); let n = c >= 0 ? flow.next[c] : -1, leap = false;
+      // On something no ramp serves: keep to one way off for a moment, or the nearest node would change at the edge and turn the soldier back.
+      if (c >= 0 && n < 0 && c !== flow.goal) { if (s.escN < 0 || c === s.escN || this.time > s.escT) { s.escN = this.nav.escape[c]; s.escC = c; s.escT = this.time + .7; } n = s.escN; leap = n >= 0 && this.nav.cellY(n) < p.y - .5; }
+      if (n >= 0) { const n2 = flow.next[n]; const off = Math.hypot(cellX(c) - p.x, cellZ(c) - p.z); let tx = cellX(n), tz = cellZ(n); if (leap) { const ex = tx - cellX(s.escC), ez = tz - cellZ(s.escC), k = 1.2 / (Math.hypot(ex, ez) || 1); tx += ex * k; tz += ez * k; } // straight over the edge and a little on: the spot below can still be under it
+        else if (off > .95) { tx = cellX(c); tz = cellZ(c); } else if (n2 >= 0) { tx = tx * .6 + cellX(n2) * .4; tz = tz * .6 + cellZ(n2) * .4; } const dx = tx - p.x, dz = tz - p.z, l = Math.hypot(dx, dz) || 1; mx = dx / l; mz = dz / l; }
       else if (c < 0) { s.stuck += dt; }
     }
     const v = this.rover; // out of the way of the machine, mostly
@@ -289,18 +344,18 @@ export class Game {
 
   toggleSquad() {
     this.squad = !this.squad; for (const s of this.soldiers) s.follow = false;
-    if (this.squad) this.soldiers.filter(s => s.team === 0 && s.alive && !s.isPlayer).sort((a, b) => a.pos.distanceTo(this.player.pos) - b.pos.distanceTo(this.player.pos)).slice(0, 4).forEach(s => s.follow = true);
+    if (this.squad) this.soldiers.filter(s => s.team === this.me && s.alive && !s.isPlayer).sort((a, b) => a.pos.distanceTo(this.player.pos) - b.pos.distanceTo(this.player.pos)).slice(0, 4).forEach(s => s.follow = true);
     this.followT = 0; return this.squad;
   }
 
   // ---------------------------------------------------------------- tick
   update(dt) {
     this.time += dt; const pl = this.player;
-    if (this.squad && pl.alive && (this.followT -= dt) <= 0) { this.followT = .6; this.followFlow = this.nav.flowTo(pl.pos.x, pl.pos.z, pl.pos.y, this.followFlow); }
+    if (this.squad && pl.alive && (this.followT -= dt) <= 0) { this.followT = .6; this.followFlow = this.nav.flowTo(pl.pos.x, pl.pos.z, pl.pos.y, this.followFlow, 160); }
     for (const s of this.soldiers) {
       const down = s.alive && s.downT > 0; if (down) { s.downT -= dt; const k = Math.max(0, s.downT); this.move(s, s.kx * k, s.kz * k, dt); s.speed = 0; } // knocked over
       if (s.alive) { if (!s.isPlayer) { if (!down) this.ai(s, dt); } else if (this.time - s.hurtT > 5 && s.hp < 100) s.hp = Math.min(100, s.hp + 9 * dt); }
-      else { s.deadT += dt; if (s.deadT > (s.isPlayer ? 4 : 5 + s.i * .25) && !this.over) this.spawn(s); }
+      else { s.deadT += dt; if (!s.isPlayer && !this.over && this.live[s.team] && s.deadT > this.delay(s)) this.spawn(s); } // the player comes back through deploy()
       this.animate(s, dt);
     }
     this.orders(dt); this.updateRover(dt); this.updateShots(dt); this.updatePoints(dt);
@@ -326,18 +381,34 @@ export class Game {
     const a = Math.sin(s.walk) * .75 * s.gait; m.legs[0].rotation.x = a + (s.grounded ? 0 : .5); m.legs[1].rotation.x = -a - (s.grounded ? 0 : .3); m.up.rotation.x = -s.pitch * .85 + s.gait * .08; m.body.position.y = Math.abs(Math.cos(s.walk)) * .06 * s.gait; m.up.rotation.y = Math.sin(s.walk) * .05 * s.gait;
   }
   updatePoints(dt) {
-    let own = [0, 0];
+    const own = this.sides.map(() => 0);
     for (const p of this.points) {
-      p.count = [0, 0]; for (const s of this.soldiers) if (s.alive && Math.hypot(s.pos.x - p.x, s.pos.z - p.z) < p.r && Math.abs(s.pos.y - p.y) < 3) p.count[s.team]++;
-      const d = Math.max(-3, Math.min(3, p.count[0] - p.count[1])); if (d) p.cap = Math.max(-1, Math.min(1, p.cap + d * .055 * dt * (Math.sign(d) !== Math.sign(p.cap) && p.owner >= 0 ? 1.6 : 1) * 1.5));
-      else if (p.owner >= 0 && !p.count[0]) p.cap += Math.sign((p.owner ? -1 : 1) - p.cap) * Math.min(.08 * dt, Math.abs((p.owner ? -1 : 1) - p.cap));
-      let o = p.owner; if (p.cap >= 1) o = 0; else if (p.cap <= -1) o = 1; else if (p.owner === 0 && p.cap <= 0 || p.owner === 1 && p.cap >= 0) o = -1;
+      p.count.fill(0); for (const s of this.soldiers) if (s.alive && Math.hypot(s.pos.x - p.x, s.pos.z - p.z) < p.r && Math.abs(s.pos.y - p.y) < 3) p.count[s.team]++;
+      let lead = 0, all = 0; for (const t of this.sides) { all += p.count[t]; if (p.count[t] > p.count[lead]) lead = t; }
+      // The largest group works the flag with what it has over all others together; otherwise it is contested and stays as it is.
+      const d = Math.min(3, 2 * p.count[lead] - all), k = d * .055 * 1.5 * dt;
+      if (d > 0) { if (p.side === lead) p.cap = Math.min(1, p.cap + k); else if ((p.cap -= k * (p.owner >= 0 ? 1.6 : 1)) < 0) { p.side = lead; p.cap = Math.min(1, -p.cap); } }
+      else if (p.owner >= 0 && !all) p.cap = Math.min(1, p.cap + .08 * dt);
+      let o = p.owner; if (p.cap >= 1) o = p.side; else if (o >= 0 && (p.side !== o || p.cap <= 0)) o = -1;
       if (o !== p.owner) { const prev = p.owner; p.owner = o; this.paintFlag(p); this.hooks.point?.(p, prev); if (o >= 0) for (const s of this.soldiers) if (s.goal === p) s.goalT = Math.min(s.goalT, rand(1, 6)); }
       if (p.owner >= 0) own[p.owner]++;
+      if (this.world.plan && !this.world.plan.shows(p.x, p.z)) continue;
       const pos = p.cloth.geometry.attributes.position; for (let i = 0; i < pos.count; i++) { const x = pos.getX(i) + 1.2; pos.setZ(i, Math.sin(x * 2.6 - this.time * 5) * .13 * x); } pos.needsUpdate = true; p.cloth.geometry.computeVertexNormals();
     }
-    this.own = own; const diff = own[0] - own[1];
-    if (diff && !this.over) { this.bleed += Math.abs(diff) * dt / 4.5; if (this.bleed >= 1) { this.bleed--; const l = diff > 0 ? 1 : 0; this.tickets[l] = Math.max(0, this.tickets[l] - 1); } }
-    if (!this.over && (this.tickets[0] <= 0 || this.tickets[1] <= 0)) { this.over = true; this.hooks.over?.(this.tickets[0] > this.tickets[1]); }
+    this.own = own; if (this.over) return;
+    // Every side with fewer flags than the one with the most loses reinforcements, the faster the more it lacks.
+    const most = Math.max(...own), drain = this.level.drain ?? 4.5;
+    for (const t of this.sides) if (this.live[t] && own[t] < most) { this.bleed[t] += (most - own[t]) * dt / drain; if (this.bleed[t] >= 1) { this.bleed[t]--; this.tickets[t] = Math.max(0, this.tickets[t] - 1); } }
+    const out = this.sides.filter(t => this.live[t] && this.tickets[t] <= 0); if (!out.length) return;
+    for (const t of out) { this.live[t] = false; this.outAt[t] = this.time; }
+    const left = this.sides.filter(t => this.live[t]);
+    if (left.length < 2 || this.player.isPlayer && !this.live[this.me]) { this.over = true; this.winner = left.sort((a, b) => this.tickets[b] - this.tickets[a] || own[b] - own[a])[0] ?? -1; this.hooks.over?.(this.winner === this.me); return; }
+    for (const t of out) this.retire(t);
+  }
+  /** A side without reinforcements is out: its soldiers melt where they stand and its flags fall. */
+  retire(t) {
+    for (const s of this.soldiers) if (s.team === t && s.alive) { s.alive = false; s.deadT = 0; s.downT = 0; s.fall = rand(-1, 1); s.fallDir = pick([-1, 1]); this.fx.emit(s.pos.x, s.pos.y + 1, s.pos.z, 8, TEAMS[t].flag, 5, .1, .9); }
+    for (const p of this.points) { if (p.owner === t) { p.owner = -1; this.paintFlag(p); } if (p.side === t) { p.side = -1; p.cap = 0; } }
+    this.hooks.out?.(t);
   }
 }

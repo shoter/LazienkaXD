@@ -16,7 +16,7 @@ export default {
     sun: { color: 0xf2f6ff, intensity: 1.05, dir: [1, 1.25, -.25], shadow: .6 }, // soft daylight from the window side
     lamps: [{ x: -1.3, y: 1.25, z: 1.3, color: 0xff2434, intensity: 60, range: 2 }, { x: 1.55, y: 1.0, z: 1.7, color: 0xff2030, intensity: 18, range: 1.2 }],
   },
-  text: { win: ['Attic secured', 'The Tan army is out of the room.'], lose: ['Overrun', 'Tan holds the attic. Regroup and try again.'] },
+  text: { win: ['Attic secured', 'The {foe} army is out of the room.'], lose: ['Overrun', '{foe} holds the attic. Regroup and try again.'] },
   menuCamera(t) { const a = t * .045; return { position: [.75 + Math.sin(a) * .55, 1.25 + Math.sin(t * .11) * .08, .1 + Math.cos(a) * .9], lookAt: [.35 - Math.sin(a) * .9, .45, -Math.cos(a) * 1.2], fov: 62 }; },
   thumbCamera: { position: [-.5, 1.35, -1.6], lookAt: [.75, .55, 1.1], fov: 62 },
   build(kit, scene) {

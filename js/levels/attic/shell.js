@@ -26,8 +26,11 @@ export function roomLight() {
   return light;
 }
 
-/** Collision and everything that is made of plain solid pieces. Call before the furniture. */
-export function buildShell(kit, scene) {
+/**
+ * Collision and everything that is made of plain solid pieces. Call before the furniture.
+ * hall: false leaves the doorway open for a level that continues behind it. day: brightness of the view, 1 = daylight.
+ */
+export function buildShell(kit, scene, { hall = true, day = 1, holes = [] } = {}) {
   const M = {
     pvc: kit.std(0xd3d7d4, .4), seal: kit.std(0x2a2c2c, .8), groove: kit.std(0x6f7472, .8), plaster: kit.std(0xd9d6cc, .95), outer: kit.std(0xe3dfc0, .95), sill: kit.std(0xb9b6aa, .6), enamel: kit.std(0xd2d2c8, .4), dark: kit.std(0x34322f, .9),
     metal: kit.std(0xa3a3a0, .35, { metalness: .75 }), skirt: kit.std(0xb3b0a8, .7), plastic: kit.std(0xd6d4cb, .45), hole: kit.std(0x3a3835, .8), frost: kit.std(0xc3d0c8, .6, { transparent: true, opacity: .82 }), wood: oak(kit, '#978a79'), casing: oak(kit, '#bbb0a0'), card: kit.cardboard(), vent: kit.std(0x8b8482, .5),
@@ -39,16 +42,16 @@ export function buildShell(kit, scene) {
   wall(R.window, -2.3, 2.1, R.recess[0]); wall(R.window, R.recess[1], 2.1, 2.3); wall(R.window, R.parapet[0], 2.1, R.recess[1], R.parapet[1]);
   kit.blocker(-.9, R.doorH, R.doorway[0], R.sofa, 3, R.doorway[1], 'slab'); kit.blocker(R.window, R.recessTop, R.recess[0], 2.1, 3, R.recess[1], 'slab');
 
-  windows(kit, M); radiator(kit, M); door(kit, M);
+  windows(kit, M); radiator(kit, M); door(kit, M, hall);
   // Skirting. Collision is not worth it at 1.5 cm deep.
   const sk = (x0, z0, x1, z1) => kit.box(x0, 0, z0, x1, .06, z1, M.skirt, { solid: false, cast: false }), t = .015, X = R.window, Z = R.knee;
   sk(R.sofa, R.doorway[1] + .066, R.sofa + t, R.corner + t); sk(R.step, R.corner, R.sofa, R.corner + t); sk(R.step, R.corner, R.step + t, R.stepZ + t); sk(R.niche, R.stepZ, R.step, R.stepZ + t); sk(R.niche, R.stepZ, R.niche + t, Z); sk(R.niche, Z - t, X, Z);
-  sk(R.sofa, R.door, X, R.door + t); sk(X - t, R.door, X, R.recess[0] + t); sk(X, R.recess[0], R.frame - .03, R.recess[0] + t); sk(X - t, R.parapet[0] - t, X, Z); sk(X, R.parapet[0] - t, R.frame - .03, R.parapet[0]);
+  { let a = R.sofa; for (const h of holes) { sk(a, R.door, h.x0, R.door + t); a = h.x1; } sk(a, R.door, X, R.door + t); } sk(X - t, R.door, X, R.recess[0] + t); sk(X, R.recess[0], R.frame - .03, R.recess[0] + t); sk(X - t, R.parapet[0] - t, X, Z); sk(X, R.parapet[0] - t, R.frame - .03, R.parapet[0]);
   // Switch, double socket, vent disc.
   const on = R.sofa; kit.box(on, 1.203, -1.189, on + .011, 1.287, -1.105, M.plastic, SHELL); for (const z of [-1.167, -1.127]) kit.box(on + .01, 1.217, z - .018, on + .015, 1.273, z + .018, M.plastic, SHELL);
   kit.box(on, .27, -1.245, on + .011, .35, -1.095, M.plastic, SHELL); for (const z of [-1.206, -1.134]) { kit.cyl([on + .01, .31, z], [on + .0125, .31, z], .0215, M.skirt, SHELL, 20); for (const d of [-.0095, .0095]) kit.cyl([on + .012, .31, z + d], [on + .0135, .31, z + d], .0026, M.hole, SHELL, 8); }
   kit.cyl([R.step, .468, .9], [R.step + .018, .468, .9], .0325, M.vent, DECO);
-  outside(kit, scene, M);
+  outside(kit, scene, M, day);
 }
 
 /** Oak-look foil, grain upwards. */
@@ -96,7 +99,7 @@ function radiator(kit, M) {
   kit.cyl([1.8, .23, z0], [1.8, .23, -.66], .012, M.metal, o, 12); kit.cyl([1.8, .23, -.66], [R.window, .23, -.7], .011, M.metal, o, 12); kit.ball(1.8, .23, -.655, .019, .019, .019, M.metal, o);
 }
 
-function door(kit, M) {
+function door(kit, M, closed) {
   const [a, b] = R.doorway, h = R.doorH, x = R.sofa;
   // Lining and casing.
   for (const z of [a - .02, b]) kit.box(R.hall, 0, z, x, h, z + .02, M.casing, { ...DECO, cast: false }); kit.box(R.hall, h, a - .02, x, h + .02, b + .02, M.casing, { ...DECO, cast: false });
@@ -112,6 +115,7 @@ function door(kit, M) {
   for (const [u, y, w, h] of [[.31, 1.385, .02, .036], [.335, 1.35, .017, .02], [.318, 1.225, .024, .04], [.445, 1.37, .024, .04], [.43, 1.33, .014, .02], [.455, 1.215, .021, .044]]) { const [cx, cz] = at(u, .006); kit.place({ x: cx, y, z: cz, ry: yaw }, () => kit.ball(0, 0, 0, w, h, .0025, M.dark, SHELL)); } // small dark stickers, no pictures on them
   for (const s of [-1, 1]) { piece(.7, .74, .935, 1.18, .008, M.metal, DECO, s * .024); const p = at(.72, s * .03), q = at(.72, s * .06), e = at(.6, s * .06); kit.cyl([p[0], 1.095, p[1]], [q[0], 1.095, q[1]], .009, M.metal, DECO, 12); kit.cyl([q[0], 1.095, q[1]], [e[0], 1.095, e[1]], .009, M.metal, DECO, 12); }
   piece(l - .001, l + .001, .98, 1.2, .022, M.metal, DECO); for (const y of [.25, 1.05, 1.85]) kit.cyl([hx - .002, y, hz + .024], [hx - .002, y + .09, hz + .024], .007, M.metal, DECO, 10);
+  if (!closed) return;
   // A low oak board across the threshold: this is as far as the war goes.
   kit.box(-.872, 0, a, -.858, .062, b, M.casing, { solid: false });
   kit.blocker(-.95, 0, a - .1, -.86, 3, b + .1, 'ground');
@@ -119,20 +123,21 @@ function door(kit, M) {
 function boxAt([x, z], w, y0, y1, t, yaw) { const g = new THREE.BoxGeometry(w * S, (y1 - y0) * S, t * S); g.rotateY(yaw); g.translate(x * S, (y0 + y1) / 2 * S, z * S); return g.toNonIndexed(); }
 
 // ---------------------------------------------------------------- beyond the glass: an invented landscape
-function outside(kit, scene, M) {
-  const o = SHELL, plank = new THREE.MeshBasicMaterial({ fog: false, toneMapped: false, map: kit.canvas(512, 512, (g, w) => { for (let i = 0; i < 4; i++) { const k = 196 + kit.rnd() * 14 | 0; g.fillStyle = `rgb(${k},${k + 3},${k + 1})`; g.fillRect(0, i * w / 4, w, w / 4); for (let j = 0; j < 60; j++) { g.fillStyle = `rgba(120,125,125,${kit.rnd() * .13})`; g.fillRect(kit.rnd() * w, (i + kit.rnd()) * w / 4, 60 + kit.rnd() * 200, 1.5); } g.fillStyle = '#9a9e9d'; g.fillRect(0, i * w / 4, w, 3); g.fillRect(i % 2 * w / 2, i * w / 4, 3, w / 4); } }, true) });
-  plank.userData.uv = [1.2, .8];
+function outside(kit, scene, M, day) {
+  const o = SHELL, dim = m => { m.color.multiplyScalar(day); return m; }, plank = new THREE.MeshBasicMaterial({ fog: false, toneMapped: false, map: kit.canvas(512, 512, (g, w) => { for (let i = 0; i < 4; i++) { const k = 196 + kit.rnd() * 14 | 0; g.fillStyle = `rgb(${k},${k + 3},${k + 1})`; g.fillRect(0, i * w / 4, w, w / 4); for (let j = 0; j < 60; j++) { g.fillStyle = `rgba(120,125,125,${kit.rnd() * .13})`; g.fillRect(kit.rnd() * w, (i + kit.rnd()) * w / 4, 60 + kit.rnd() * 200, 1.5); } g.fillStyle = '#9a9e9d'; g.fillRect(0, i * w / 4, w, 3); g.fillRect(i % 2 * w / 2, i * w / 4, 3, w / 4); } }, true) });
+  plank.userData.uv = [1.2, .8]; dim(plank);
   kit.box(2.11, -.13, -4, 3.49, -.03, 3.2, plank, o); kit.box(2.11, -.03, -1.55, 2.32, -.002, -.7, M.outer, o);
   const lit = new THREE.MeshBasicMaterial({ color: 0xe0dabd, fog: false, toneMapped: false }); // plaster of the outer reveal, in full daylight
+  dim(lit);
   kit.box(2.11, -.03, -1.9, 2.32, 2.5, -1.565, lit, o); kit.box(2.11, -.03, .045, 2.32, 2.5, .4, lit, o); kit.box(2.11, 2.24, -1.6, 2.32, 2.5, .1, lit, o); kit.box(2.11, -.03, -.74, 2.32, .9, .1, lit, o);
   // Backdrop: part of a cylinder 45 m away. Heights on the canvas are tangents of the viewing angle.
   const far = 45, eye = 1.35, lo = -.62, hi = 1.15, arc = 2.9, view = kit.canvas(4096, 2048, (g, w, h) => landscape(kit, g, w, h, t => h * (hi - t) / (hi - lo)));
-  const geo = new THREE.CylinderGeometry(far * S, far * S, (hi - lo) * far * S, 64, 1, true, Math.PI / 2 - arc / 2, arc), sky = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ map: view, side: THREE.BackSide, fog: false, toneMapped: false }));
+  const geo = new THREE.CylinderGeometry(far * S, far * S, (hi - lo) * far * S, 64, 1, true, Math.PI / 2 - arc / 2, arc), sky = new THREE.Mesh(geo, dim(new THREE.MeshBasicMaterial({ map: view, side: THREE.BackSide, fog: false, toneMapped: false })));
   view.wrapS = THREE.RepeatWrapping; view.repeat.x = -1; view.offset.x = 1; sky.position.y = (eye + far * (hi + lo) / 2) * S; scene.add(sky);
   // A few evergreens below the terrace, near enough to move against the view.
   const shrub = (tint, seed) => { const t = kit.canvas(512, 1024, (g, w, h) => {
     for (let i = 0; i < 11000; i++) { const v = kit.rnd() ** .75, y = h * (.03 + .97 * v), s = w * .47 * (.05 + .95 * v ** .62) * (1 - .25 * (v > .93)), x = w / 2 + (kit.rnd() * 2 - 1) * s * (.75 + .25 * Math.sin(y * .055 + seed)), k = .5 + kit.rnd() * .75 - Math.abs(x - w / 2) / w * .4; g.strokeStyle = `rgb(${tint.map(c => Math.min(255, c * k) | 0)})`; g.lineWidth = 2 + kit.rnd() * 2; g.beginPath(); g.moveTo(x, y); g.lineTo(x + (x - w / 2) * .12 + kit.rnd() * 8 - 4, y - 8 - kit.rnd() * 16); g.stroke(); }
-  }); return new THREE.MeshBasicMaterial({ map: t, alphaTest: .4, fog: false, toneMapped: false, side: THREE.DoubleSide }); };
+  }); return dim(new THREE.MeshBasicMaterial({ map: t, alphaTest: .4, fog: false, toneMapped: false, side: THREE.DoubleSide })); };
   const gold = shrub([140, 128, 62], 1), fir = shrub([104, 128, 112], 3);
   for (const [x, z, top, w, m] of [[4.15, -3.25, .62, 1.7, gold], [4.2, -.5, .4, 1.8, gold], [4.9, 2.25, 2.7, 2.3, fir], [5.6, 3.6, 2.2, 2.3, fir], [7.5, -8.5, .3, 2.6, gold]]) for (const r of [.3, 1.85]) { const h = top + 2, p = new THREE.Mesh(new THREE.PlaneGeometry(w * S, h * S), m); p.position.set(x * S, (top - h / 2) * S, z * S); p.rotation.y = r + Math.PI / 2; scene.add(p); }
 }
@@ -162,7 +167,7 @@ function landscape(kit, g, w, h, y) {
 
 // ---------------------------------------------------------------- surfaces that carry baked light
 /** Call last, when the furniture has registered its strips and shadows with the light. */
-export function finishShell(kit, scene, light) {
+export function finishShell(kit, scene, light, { hall = true, holes = [] } = {}) {
   const noise = kit.canvas(256, 256, (g, w) => { g.fillStyle = '#f6f6f6'; g.fillRect(0, 0, w, w); kit.speckle(g, w, w, 9000, .018); }, true);
   const boards = laminate(kit), Y = [0, 1, 0], pX = [1, 0, 0], nX = [-1, 0, 0], pZ = [0, 0, 1], nZ = [0, 0, -1];
   // Darker where two surfaces meet.
@@ -186,7 +191,7 @@ export function finishShell(kit, scene, light) {
   // Floor of the room, recess and threshold. Strips run along x.
   face([0, 0, 0], pX, nZ, [[R.sofa, 2.25], [R.sofa, -d0], [R.hall, -d0], [R.hall, -d1], [R.sofa, -d1], [R.sofa, -R.corner], [R.step, -R.corner], [R.step, -R.stepZ], [R.niche, -R.stepZ], [R.niche, -R.knee], [R.window, -R.knee], [R.window, -r1], [R.window, -R.parapet[0]], [2.08, -R.parapet[0]], [2.08, -r0], [R.window, -r0], [R.window, 2.25]], 0xb3b4b5, { map: boards, tile: [RUN, STRIP * STRIPS], shift: .04, lit: true, ambient: .22, daylight: 2.6 });
   face([R.window, 0, 0], pZ, Y, [[R.door, 0], [r0, 0], [r0, R.recessTop], [r1, R.recessTop], [r1, R.parapet[1]], [R.parapet[0], R.parapet[1]], [R.parapet[0], 0], [R.knee, 0], [R.knee, R.kneeH], [R.crease, T], [R.door, T]], C.wall, { ambient: .7, red: .6 });
-  face([0, 0, R.door], pX, Y, [[R.sofa, 0], [R.window, 0], [R.window, T], [R.sofa, T]], C.door, { red: 1.4 });
+  face([0, 0, R.door], pX, Y, [[R.sofa, 0], ...holes.flatMap(h => [[h.x0, 0], [h.x0, h.top], [h.x1, h.top], [h.x1, 0]]), [R.window, 0], [R.window, T], [R.sofa, T]], C.door, { red: 1.4 });
   face([R.sofa, 0, 0], nZ, Y, [[-R.corner, 0], [-d1, 0], [-d1, R.doorH], [-d0, R.doorH], [-d0, 0], [-R.door, 0], [-R.door, T], [-R.corner, T]], C.sofa);
   face([0, 0, R.corner], pX, Y, [[R.step, 0], [R.sofa, 0], [R.sofa, T], [R.step, T]], C.niche, { ambient: .84, red: 5.5 });
   face([R.step, 0, 0], nZ, Y, [[-R.stepZ, 0], [-R.corner, 0], [-R.corner, T], [-R.crease, T], [-R.stepZ, sy]], C.niche, { ambient: .86, red: 2.6 });
@@ -198,6 +203,7 @@ export function finishShell(kit, scene, light) {
   // Sides of the window recess.
   const bright = { ao: null, daylight: 7, soft: .2, ambient: .95 }; face([0, 0, r0], pX, Y, [[R.window, 0], [2.06, 0], [2.06, R.recessTop], [R.window, R.recessTop]], C.wall, bright); face([0, 0, r1], nX, Y, [[-2.06, R.parapet[1]], [-R.window, R.parapet[1]], [-R.window, R.recessTop], [-2.06, R.recessTop]], C.wall, bright);
   face([0, R.recessTop, 0], pX, pZ, [[R.window, r0], [2.06, r0], [2.06, r1], [R.window, r1]], C.wall, bright); face([0, 0, R.parapet[0]], nX, Y, [[-2.06, 0], [-R.window, 0], [-R.window, R.parapet[1]], [-2.06, R.parapet[1]]], C.wall, bright);
+  if (!hall) { light.draw(kit, scene); return; }
   // The hall: seen through the doorway, never entered.
   const dim = { ambient: 1.05, daylight: 9, ao: null, texel: .06, red: 0 }, end = -6, hl = R.hallLeft, H = R.hallTop, hr = -2.27;
   face([0, 0, 0], pX, nZ, [[end, -hl], [R.hall, -hl], [R.hall, -hr], [end, -hr]], 0xf4f6f8, { map: boards, tile: [RUN, STRIP * STRIPS], shift: .04, ...dim, ambient: .5 });
