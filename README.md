@@ -20,7 +20,7 @@ Every push to `main` deploys there through `.github/workflows/pages.yml`. There 
 | --- | --- | --- |
 | Bathroom, built from the dimensions of the original 3D leak model | Cardboard ramps to the bathtub and the washing machine | Puddles that slow you down and spread as the leak gets worse |
 | Attic room | Ramps and rulers to the sofa, the television table and the desk; there is room to fight under the furniture too | A robot vacuum that crosses the open floor |
-| Whole floor | Ramps and rulers to the beds, the sofa, the low table, the weight bench and the shower; three cable holes between rooms | Four armies: green, tan, blue and red, each starting in a room of its own; most ways lead through the hall |
+| Whole floor | Ramps and rulers to the beds, the sofa, the low table, the weight bench and the shower; three cable holes between rooms | Four armies: green, tan, blue and red, each starting in a room of its own; most ways lead through the hall; war factories, airports and lanes wide enough for a tank |
 
 Pick one on the start card, with the mouse or with the arrow keys and Enter. The bathroom and the attic have five flags, the floor fourteen. Only the picked level is downloaded and built.
 
@@ -45,8 +45,9 @@ On the whole floor, the first flag of each army comes with a war factory and an 
 - Every minute each building sends out one random vehicle that its army still lacks. An army has at most 2 jeeps, 1 tank, 1 APC, 3 fighters, 1 bomber and 1 paratrooper transport. More buildings mean faster replacement, not higher limits.
 - You can take any vehicle yourself on the deploy screen, from a building your army holds. If the army already has all of that type, a random one that the computer drives makes room, at no cost.
 - Losing a vehicle costs reinforcements: jeep 3, fighter 4, APC 5, bomber and transport 6, tank 8.
+- Vehicles take flags on the floor, in the shower and, over the wide cardboard ramp, on the low table. The big bed and the weight bench are for soldiers only.
 - The APC and the transport bring a squad of five once a minute, the transport on parachutes. These soldiers do not come back and cost nothing.
-- Rockets, shells and bombs hurt everything. Rifles and machine guns do little to armour and some damage to jeeps and planes. A plane that touches a wall is turned away and loses a little health.
+- Rockets, shells and bombs hurt everything. Rifles and machine guns do little to armour and some damage to jeeps and planes. Your own rockets and grenades count double against vehicles. A plane that touches a wall is turned away and loses a little health.
 
 ## Controls
 
