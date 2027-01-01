@@ -2,11 +2,11 @@
 import * as THREE from 'three';
 import { S, STEP, BODY } from './kit.js';
 import { buildNav } from './nav.js';
-import { makeSoldier, keep } from './soldiers.js';
+import { makeSoldier, keep, Troops } from './soldiers.js';
 import { TEAMS, teamOf, shapePath } from './teams.js';
-import { play } from './audio.js';
+import { play, crowded } from './audio.js';
 
-export const TEAM_SIZE = 12, START_TICKETS = 250, EYE = 1.6, RESPAWN = 4; // RESPAWN: seconds the player waits
+export const TEAM_SIZE = 12, MAX_SIZE = 50, SQUADS = 30, START_TICKETS = 250, EYE = 1.6, RESPAWN = 4; // RESPAWN: seconds the player waits; SQUADS: most squad soldiers of one side alive at a time
 const G = 24, HIT_R = .4, POINT_R = .23; // POINT_R: default capture radius in metres
 const KINDS = ['rifle', 'rifle', 'mg', 'rifle', 'bazooka', 'sniper', 'rifle', 'mg', 'rifle', 'rifle', 'bazooka', 'sniper'];
 export const WEAPONS = {
@@ -18,18 +18,21 @@ const AIW = {
   rifle: { dmg: 11, rate: .13, burst: 4, pause: 1.0, err: .035, range: 34, sound: 'rifle' }, mg: { dmg: 8, rate: .085, burst: 12, pause: 1.6, err: .05, range: 32, sound: 'mg' },
   sniper: { dmg: 60, rate: 1, burst: 1, pause: 2.6, err: .012, range: 60, sound: 'sniper' }, bazooka: { dmg: 90, rate: 1, burst: 1, pause: 4.6, err: .03, range: 36, rocket: true },
 };
-export const DIFF = { easy: { err: 1.6, dmg: .45 }, normal: { err: 1.1, dmg: .7 }, hard: { err: .8, dmg: 1.0 } };
+export const DIFF = { easy: { err: 1.6, dmg: .45, edge: .08 }, normal: { err: 1.1, dmg: .7, edge: 0 }, hard: { err: .8, dmg: 1.0, edge: -.08 } };
 
 const PLAIN = { err: 1.1 }; // aim of the player's own side, and of everyone while the computer plays by itself
 
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z), rand = (a, b) => a + Math.random() * (b - a), pick = a => a[Math.random() * a.length | 0];
+const RANKS = ['Pvt.', 'Cpl.', 'Sgt.', 'Spc.', 'Lt.'];
 const INF = 1e6, gauss = () => (Math.random() + Math.random() + Math.random() - 1.5) * 1.15;
 const tmp = V(), tmp2 = V(), step = { x: 0, z: 0 };
 
 export class Game {
   /** world: what buildStage() returns. Everything about the room comes from there. */
   constructor(scene, world, fx, hooks) {
-    const { level, field } = world, nav = buildNav(field), { cellsWhere } = nav, teams = this.teams = Math.max(2, Math.min(TEAMS.length, level.teams ?? 2)), size = this.size = Math.min(TEAM_SIZE, level.teamSize ?? TEAM_SIZE);
+    const { level, field } = world, nav = buildNav(field), { cellsWhere } = nav, teams = this.teams = Math.max(2, Math.min(TEAMS.length, level.teams ?? 2)), size = this.size = Math.min(MAX_SIZE, level.teamSize ?? TEAM_SIZE);
+    /** A battle too big for everybody to look at everybody: other ways of choosing targets, flags and places to come in. */
+    this.crowd = teams * size > 60; crowded(this.crowd);
     Object.assign(this, { scene, world, fx, hooks, field, nav, level }); this.startTickets = level.tickets ?? START_TICKETS; this.sides = Array.from({ length: teams }, (_, t) => t);
     this.troops = new THREE.Group(); this.props = new THREE.Group(); scene.add(this.troops, this.props);
     // A flag's `side` has raised it by `cap` (0..1); `owner` holds it once cap has reached 1, until it is back at 0.
@@ -54,9 +57,10 @@ export class Game {
     this.me = 0; // the player's side
     this.soldiers = []; this.shots = []; this.pickups = []; this.diff = DIFF.normal; this.listener = V();
     for (const t of this.sides) for (let i = 0; i < size; i++) {
-      const kind = KINDS[i], m = makeSoldier(t, kind); this.troops.add(m.root);
+      const kind = KINDS[i % 12], m = makeSoldier(t, kind);
       this.soldiers.push({ team: t, i, kind, name: '', m, pos: V(), vel: V(), yaw: 0, pitch: 0, hp: 100, alive: false, isPlayer: false, walk: 0, kills: 0, deaths: 0, gait: 0 });
     }
+    this.ranks = new Troops(this.troops, teams * (size + (world.Fleet ? SQUADS + 5 : 0)));
     this.rover = this.makeRover(); this.player = this.soldiers[0]; this.flags(); this.makePickups(); this.fleet = world.Fleet ? new world.Fleet(this) : null; this.reset(false);
   }
   /** withPlayer: the first soldier of side `team` becomes the player's and stays out of the battle until deploy() puts it in. */
@@ -70,7 +74,8 @@ export class Game {
     for (const p of this.pickups) p.wait = 0;
     if (this.rover) { Object.assign(this.rover, { s: 0, wait: this.rover.first, on: false }); this.placeRover(1); }
     for (const p of this.world.puddles) p.r = p.base;
-    for (const s of this.soldiers) { s.isPlayer = withPlayer && s === this.player; s.name = s.isPlayer ? 'You' : 'Pvt. ' + TEAMS[s.team].names[s.i]; s.m.up.visible = true; for (const l of s.m.legs) l.visible = true; s.kills = s.deaths = 0; this.spawn(s, true); }
+    for (const s of this.soldiers) { s.isPlayer = withPlayer && s === this.player; s.name = s.isPlayer ? 'You' : RANKS[s.i / 12 | 0] + ' ' + TEAMS[s.team].names[s.i % 12]; s.m.up.visible = true; for (const l of s.m.legs) l.visible = true; s.kills = s.deaths = 0; this.spawn(s, true); }
+    if (this.crowd) this.parade();
     if (withPlayer) { const s = this.player; s.alive = false; s.deadT = 99; s.fall = 0; s.fallDir = -1; s.m.root.visible = false; }
   }
 
@@ -81,7 +86,7 @@ export class Game {
       const g = new THREE.Group(), a = new THREE.Mesh(pole, new THREE.MeshStandardMaterial({ color: 0xe5c792, roughness: .7 })); a.position.y = 3; a.castShadow = true;
       p.cloth = new THREE.Mesh(cloth.clone(), new THREE.MeshStandardMaterial({ side: THREE.DoubleSide, roughness: .8, map: this.emblem(-1) })); p.cloth.position.set(1.25, 5.2, 0); p.cloth.castShadow = true;
       p.ring = new THREE.Mesh(rg, new THREE.MeshBasicMaterial({ transparent: true, opacity: .55, depthWrite: false })); p.ring.position.y = .32; const k = p.r / (POINT_R * S); p.ring.scale.set(k, 1, k);
-      g.add(a, p.cloth, p.ring); g.position.set(p.x, p.y, p.z); this.props.add(g); this.paintFlag(p);
+      p.mast = g; g.add(a, p.cloth, p.ring); g.position.set(p.x, p.y, p.z); this.props.add(g); this.paintFlag(p);
     }
   }
   /** A flag carries its side's shape as well as the colour; nobody's flag is plain. */
@@ -108,12 +113,28 @@ export class Game {
   canSpawn(p, team = this.me) { return p.owner === team && !this.foes(p, team); }
   /** Cells to come in at: a few tries for one that no enemy looks at and nobody stands on, or else the least bad. */
   cover(cells, team) {
+    if (this.crowd) return this.nook(cells, team);
     let best = -1, bv = Infinity; const { cellX, cellY, cellZ } = this.nav, p = V(), foes = this.soldiers.filter(e => e.alive && e.team !== team);
     for (let k = 0; k < 14 && bv > 0; k++) {
       const c = pick(cells); p.set(cellX(c), cellY(c), cellZ(c)); let v = 0; for (const o of this.soldiers) if (o.alive && o.team === team && o.pos.distanceTo(p) < 1.2) v += .5;
       for (const e of foes) { const d = e.pos.distanceTo(p); if (d < 45 && this.sees(e, { pos: p })) v += 2 + 20 / (d + 2); } if (v < bv) { bv = v; best = c; }
     }
     return best;
+  }
+  /** The same for a big battle: looks at the nearest few enemies only. */
+  nook(cells, team) {
+    const { cellX, cellY, cellZ } = this.nav, p = V(); let best = -1, bv = Infinity;
+    for (let k = 0; k < 10 && bv > 0; k++) {
+      const c = pick(cells); p.set(cellX(c), cellY(c), cellZ(c)); let v = 0; const near = [];
+      for (const o of this.soldiers) { if (!o.alive) continue; const d = o.pos.distanceTo(p); if (o.team === team) { if (d < 1.2) v += .5; } else if (d < 40) near.push([d, o]); }
+      if (v < bv) for (const [d, e] of near.sort((a, b) => a[0] - b[0]).slice(0, 5)) if (this.sees(e, { pos: p })) v += 2 + 20 / (d + 2); if (v < bv) { bv = v; best = c; }
+    }
+    return best;
+  }
+  /** First wave of a big battle: everyone on a spot of their own, as far apart as the base allows. */
+  parade() {
+    const { cellX, cellY, cellZ } = this.nav;
+    for (const t of this.sides) { const taken = [], cells = [...this.base[t]], own = this.soldiers.filter(s => s.team === t); for (const s of own) { let best = cells[0], bd = -1; for (let k = 0; k < 24 && bd < 1.35; k++) { const c = pick(cells), d = taken.reduce((m, q) => Math.min(m, Math.hypot(cellX(c) - cellX(q), cellZ(c) - cellZ(q))), 9); if (d > bd) { bd = d; best = c; } } taken.push(best); s.pos.set(cellX(best), cellY(best), cellZ(best)); } }
   }
   /** Pictures on the flags that are not in use right now would be missed when the scene is cleared. */
   dispose() { for (const t of Object.values(this.emblems || {})) t.dispose(); this.fleet?.dispose(); }
@@ -122,6 +143,7 @@ export class Game {
     const own = this.points.filter(p => this.canSpawn(p, s.team) && !this.soldiers.some(e => e.alive && e.team !== s.team && Math.hypot(e.pos.x - p.x, e.pos.z - p.z) < 12)); if (!own.length || Math.random() >= .75) return null;
     if (this.teams === 2) own.sort((a, b) => (s.team ? 1 : -1) * (a.forward - b.forward));
     else { const front = p => { let d = INF; for (const q of this.points) if (q.owner !== s.team) d = Math.min(d, q.flow.dist[p.cell]); return d; }; for (const p of own) p.front = front(p); own.sort((a, b) => a.front - b.front); }
+    if (this.crowd) { const front = own.filter(p => !p.quiet).slice(0, 4); return Math.random() < .7 && front.length ? pick(front) : pick(own); } // not fifty at one flag
     return Math.random() < .6 ? own.find(p => !p.quiet) ?? null : pick(own);
   }
   /** Seconds until the player may come back. */
@@ -267,33 +289,63 @@ export class Game {
       let v = Math.min(this.teams > 2 ? 400 : 200, p.flow.dist[c]) * (this.level.farsight ?? .8) + rand(0, 42); const foe = this.foes(p, s.team);
       if (p.owner !== s.team) v -= 26; else if (foe || p.cap < .95) v -= 30; else v += 34;
       if (this.teams > 2 && p.owner >= 0 && p.owner !== s.team) v -= this.lead(p.owner) * (this.level.grudge ?? 14); // rather trouble the strong than finish off the weak
-      if (this.order[s.team] === p && s.i % 3) v -= 70;
-      const mates = this.soldiers.reduce((n, a) => n + (a !== s && a.alive && a.team === s.team && a.goal === p), 0); v += mates * 9;
+      if (!this.crowd && this.order[s.team] === p && s.i % 3) v -= 70;
+      if (this.crowd) { if (this.squadOrder(s) === p) v -= 60; if (p.yards && p.owner !== s.team) v -= this.level.covet ?? 16; } // without buildings there are no vehicles
+      const mates = this.soldiers.reduce((n, a) => n + (a !== s && a.alive && a.team === s.team && a.goal === p), 0); v += mates * (this.crowd ? 5 : 9);
       if (v < bv) { bv = v; best = p; }
     }
     return best;
   }
   /** Seconds a computer soldier stays away. With more than two sides, the further one is ahead the longer its new soldiers take: whoever sits in a quiet corner would run away with the match. */
-  delay(s) { return 5 + s.i * .25 + (this.teams > 2 ? Math.max(0, this.lead(s.team)) * (this.level.handicap ?? 2) : 0); }
+  delay(s) { return (this.crowd && this.level.wave ? this.nextWave(s) : 5) + s.i % 12 * .25 + (this.teams > 2 ? Math.max(0, this.lead(s.team)) * (this.level.handicap ?? 2) : 0) + (this.crowd && this.level.thrift ? this.sparing(s.team) : 0); }
+  /** Levels with `wave` (seconds), big battles only: the fallen of a side come back together that often, the sides in turn. One by one they only feed the fight at the nearest door. */
+  nextWave(s) { const W = this.level.wave, at = s.team * W / this.teams, fell = this.time - s.deadT; return (Math.floor((fell + at) / W) + 1) * W - at - fell; }
+  /** Levels with `thrift` (seconds), big battles only: a side with fewer tickets than the others on average sends its men in up to that much later, and so loses fewer. */
+  sparing(t) { return Math.max(0, Math.min(this.level.thrift, -this.ahead(t) * 1000)); }
+  /** How far a side's tickets are above the average of those still in, as a share of it. One man counts for little among 200, so the difficulty moves the mark for the player's side. */
+  ahead(t) { const on = this.sides.filter(i => this.live[i]), mean = on.reduce((a, i) => a + this.tickets[i], 0) / on.length; return (this.tickets[t] - mean) / Math.max(100, mean) - (this.player.isPlayer && t === this.me ? this.diff.edge : 0); }
   /** Flags a side holds beyond an equal share of all that are held. */
-  lead(t) { const n = this.live.filter(Boolean).length; return this.own[t] - this.own.reduce((a, b) => a + b, 0) / n; }
+  lead(t) { const n = this.live.filter(Boolean).length; return this.own[t] - this.own.reduce((a, b) => a + b, 0) / n + (this.crowd && this.level.envy ? this.ahead(t) * this.level.envy : 0); }
+  /** In a big battle a side storms three flags at a time with most of its soldiers, two fifths for the first; a fifth chooses for itself. */
+  squadOrder(s) { return s.extra ? null : this.order[s.team]?.[[0, 0, 1, 2][s.i % 5]]; }
   /** Levels with `push` (seconds): that often each side picks a flag it does not hold, and two soldiers in three go for it together. */
   orders(dt) {
     if (!this.level.push || (this.orderT -= dt) > 0) return; this.orderT = this.level.push * rand(.8, 1.2);
     this.order = this.sides.map(t => {
       const open = this.points.filter(p => p.owner !== t); if (this.teams === 2) return pick(open) ?? null;
       const from = [this.home[t].cell, ...this.points.filter(p => p.owner === t).map(p => p.cell)], v = p => Math.min(...from.map(c => p.flow.dist[c])) - (p.owner < 0 ? 0 : this.lead(p.owner) * (this.level.grudge ?? 14) * 2) + rand(0, 60);
-      return open.map(p => [v(p), p]).sort((a, b) => a[0] - b[0])[0]?.[1] ?? null;
+      const all = open.map(p => [v(p) - (this.crowd && p.yards ? 25 : 0), p]).sort((a, b) => a[0] - b[0]); return this.crowd ? all.slice(0, 3).map(a => a[1]) : all[0]?.[1] ?? null;
     });
-    for (const s of this.soldiers) if (s.i % 3 && this.order[s.team]) s.goalT = Math.min(s.goalT, rand(0, 3));
+    for (const s of this.soldiers) if (this.crowd ? this.squadOrder(s) : s.i % 3 && this.order[s.team]) s.goalT = Math.min(s.goalT, rand(0, 3));
+  }
+  /** Sort the living on foot into squares of 2 units, so that whoever needs its neighbours does not ask all. Good for one step: nobody walks further than a few tenths in that time. */
+  sort() {
+    const f = this.field, g = this.grid ??= { w: Math.ceil((f.x1 - f.x0) / 2) + 1, d: Math.ceil((f.z1 - f.z0) / 2) + 1, out: [] }; g.head ??= new Int32Array(g.w * g.d); g.head.fill(-1); if (!g.next || g.next.length < this.soldiers.length) g.next = new Int32Array(this.soldiers.length + 60); g.of = this.soldiers.slice();
+    for (let i = g.of.length - 1; i >= 0; i--) { const s = g.of[i]; if (!s.alive || s.vehicle) continue; const c = Math.max(0, Math.min(g.w - 1, (s.pos.x - f.x0) / 2 | 0)) + Math.max(0, Math.min(g.d - 1, (s.pos.z - f.z0) / 2 | 0)) * g.w; g.next[i] = g.head[c]; g.head[c] = i; }
+  }
+  /** Everyone who may be within r of a place, and some who are not; all soldiers in a small battle. The list is used again by the next call. */
+  around(x, z, r) {
+    const g = this.grid; if (!g) return this.soldiers; const f = this.field, { out } = g; out.length = 0; r += .5; const x1 = Math.min(g.w - 1, (x + r - f.x0) / 2 | 0), z1 = Math.min(g.d - 1, (z + r - f.z0) / 2 | 0);
+    for (let j = Math.max(0, (z - r - f.z0) / 2 | 0); j <= z1; j++) for (let i = Math.max(0, (x - r - f.x0) / 2 | 0); i <= x1; i++) for (let k = g.head[i + j * g.w]; k >= 0; k = g.next[k]) out.push(g.of[k]); return out;
+  }
+  /**
+   * Nearest enemy in view. In a crowd the nearest ones are often behind a wall, so those in other rooms come later in the queue, whoever
+   * a mate close by shoots at comes earlier, and each look goes on where the last one gave up. Nobody stands blind in front of an enemy for long.
+   */
+  lookout(s, range) {
+    const p = s.pos, plan = this.world.plan, room = plan?.at(p.x, p.z), c = [], r2 = range * range;
+    for (const e of this.soldiers) { if (!e.alive || e.team === s.team || e.vehicle) continue; const x = e.pos.x - p.x, y = e.pos.y - p.y, z = e.pos.z - p.z, d2 = x * x + y * y + z * z; if (d2 < r2) c.push([Math.sqrt(d2) + (e === s.target ? -4 : 0) + (plan && plan.at(e.pos.x, e.pos.z) !== room ? 14 : 0), e]); }
+    c.sort((a, b) => a[0] - b[0]); const n = c.length; for (let i = 0; i < Math.min(7, n); i++) if (this.sees(s, c[i][1])) return c[i][1];
+    if (n > 7) for (let k = 0, m = n - 7; k < Math.min(5, m); k++) { s.look = ((s.look ?? 0) + 1) % m; const e = c[7 + s.look][1]; if (this.sees(s, e)) return e; } return null;
   }
   ai(s, dt) {
     const w = AIW[s.kind], cfg = this.player.isPlayer && s.team !== this.me ? this.diff : PLAIN, p = s.pos, { cellAt, cellX, cellZ } = this.nav;
     s.think -= dt; s.goalT -= dt; s.shotT -= dt; s.nadeT -= dt;
     if (s.think <= 0) {
       s.think = rand(.22, .42);
+      let t = null; if (this.crowd) t = this.lookout(s, w.range); else {
       const c = []; for (const e of this.soldiers) if (e.alive && e.team !== s.team && !e.vehicle) { const d = e.pos.distanceTo(p); if (d < w.range) c.push([d + (e === s.target ? -4 : 0), e]); }
-      c.sort((a, b) => a[0] - b[0]); let t = null; for (let i = 0; i < Math.min(this.teams > 2 ? 6 : 4, c.length); i++) if (this.sees(s, c[i][1])) { t = c[i][1]; break; }
+      c.sort((a, b) => a[0] - b[0]); for (let i = 0; i < Math.min(this.teams > 2 ? 6 : 4, c.length); i++) if (this.sees(s, c[i][1])) { t = c[i][1]; break; } }
       if (this.fleet) t = this.armour(s, t, w.range);
       if (t !== s.target) { s.target = t; s.seen = 0; }
       const done = s.goal && s.goal.owner === s.team && s.goal.cap > .95 && !this.foes(s.goal, s.team);
@@ -321,7 +373,7 @@ export class Game {
     const v = this.rover; // out of the way of the machine, mostly
     if (v?.on && p.y < v.height) { const x = p.x - v.x, z = p.z - v.z, ahead = x * v.dx + z * v.dz, off = x * -v.dz + z * v.dx; if (ahead > -1 && ahead < 8 && Math.abs(off) < v.r + 1) { const q = Math.sign(off || 1) * 1.3; mx = mx * .4 - v.dz * q; mz = mz * .4 + v.dx * q; } }
     // Separation keeps squads from merging into one blob.
-    for (const o of this.soldiers) if (o !== s && o.alive) { const dx = p.x - o.pos.x, dz = p.z - o.pos.z, d2 = dx * dx + dz * dz; if (d2 < 1.2 && d2 > 1e-4 && Math.abs(o.pos.y - p.y) < 1.5) { const k = .55 / Math.sqrt(d2); mx += dx * k; mz += dz * k; } }
+    for (const o of this.around(p.x, p.z, 1.1)) if (o !== s && o.alive) { const dx = p.x - o.pos.x, dz = p.z - o.pos.z, d2 = dx * dx + dz * dz; if (d2 < 1.2 && d2 > 1e-4 && Math.abs(o.pos.y - p.y) < 1.5) { const k = .55 / Math.sqrt(d2); mx += dx * k; mz += dz * k; } }
     if (this.fleet) { step.x = mx; step.z = mz; this.fleet.dodge(s, step); mx = step.x; mz = step.z; }
     if (s.sideT > 0) { s.sideT -= dt; const a = s.sideDir; const ox = mx; mx = mx * .3 - mz * a; mz = mz * .3 + ox * a; }
     const l = Math.hypot(mx, mz); if (l > 1) { mx /= l; mz /= l; } speed *= this.slowAt(p);
@@ -361,7 +413,7 @@ export class Game {
 
   // ---------------------------------------------------------------- tick
   update(dt) {
-    this.time += dt; const pl = this.player;
+    this.time += dt; const pl = this.player; if (this.crowd) this.sort();
     if (this.squad && pl.alive && (this.followT -= dt) <= 0) { this.followT = .6; this.followFlow = this.nav.flowTo(pl.pos.x, pl.pos.z, pl.pos.y, this.followFlow, 160); }
     for (const s of this.soldiers) {
       const down = s.alive && s.downT > 0; if (down) { s.downT -= dt; const k = Math.max(0, s.downT); this.move(s, s.kx * k, s.kz * k, dt); s.speed = 0; } // knocked over
@@ -394,7 +446,7 @@ export class Game {
   updatePoints(dt) {
     const own = this.sides.map(() => 0);
     for (const p of this.points) {
-      p.count.fill(0); for (const s of this.soldiers) if (s.alive && !s.vehicle && Math.hypot(s.pos.x - p.x, s.pos.z - p.z) < p.r && Math.abs(s.pos.y - p.y) < 3) p.count[s.team]++;
+      p.count.fill(0); for (const s of this.around(p.x, p.z, p.r)) if (s.alive && !s.vehicle && Math.hypot(s.pos.x - p.x, s.pos.z - p.z) < p.r && Math.abs(s.pos.y - p.y) < 3) p.count[s.team]++;
       if (this.fleet) for (const v of this.fleet.list) if (v.crew && !v.plane && Math.hypot(v.pos.x - p.x, v.pos.z - p.z) < p.r + 1 && Math.abs(v.pos.y - p.y) < 3) p.count[v.team]++; // a crew counts as one soldier
       let lead = 0, all = 0; for (const t of this.sides) { all += p.count[t]; if (p.count[t] > p.count[lead]) lead = t; }
       // The largest group works the flag with what it has over all others together; otherwise it is contested and stays as it is.

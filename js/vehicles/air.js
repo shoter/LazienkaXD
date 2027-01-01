@@ -57,9 +57,9 @@ export class Air {
   }
   plan(v) {
     const f = this.f, g = f.g; if (v.kind === 'fighter') v.target = f.seek(v, 60, (e, q) => e.veh ? e.plane ? q * .4 : q * (e.kind === 'tank' ? 3 : 1.1) : q + (e === v.target ? -8 : 6));
-    if (v.kind === 'transport' && f.ready(v) && v.goal && Math.hypot(v.goal.x - v.pos.x, v.goal.z - v.pos.z) < 15 && v.state === 'go') { if (f.squad(v)) v.goalT = 0; }
+    if (v.kind === 'transport' && f.ready(v) && v.goal && Math.hypot(v.goal.x - v.pos.x, v.goal.z - v.pos.z) < 15 + v.due * 6 && v.state === 'go') { if (f.squad(v)) v.goalT = 0; }
     v.goalT -= .33; if (v.goal && v.goalT > 0) return; v.goalT = rand(16, 26); const c = f.sky.cellAt(v.pos.x, v.pos.z); let best = null, bv = 1e9; if (c < 0) return;
-    for (const p of g.points) { const q = p.air.dist[c]; if (q > 1e8 || p === v.goal && g.points.length > 1) continue; const foe = g.foes(p, v.team); let w = q * .5 + rand(0, 40); if (v.kind === 'bomber') w -= foe * 14 + (p.owner >= 0 && p.owner !== v.team ? 12 : 0) - p.count[v.team] * 8; else if (v.kind === 'transport') w += p.owner !== v.team ? -30 : foe ? -20 : 25; else w -= foe * 6 + (p.owner !== v.team ? 10 : 0); if (p.owner >= 0 && p.owner !== v.team) w -= g.lead(p.owner) * 8; if (w < bv) { bv = w; best = p; } } v.goal = best;
+    for (const p of g.points) { const q = p.air.dist[c]; if (q > 1e8 || p === v.goal && g.points.length > 1) continue; const foe = g.foes(p, v.team); let w = q * .5 + rand(0, 40); if (v.kind === 'bomber') w -= foe * 14 + (p.owner >= 0 && p.owner !== v.team ? 12 : 0) - p.count[v.team] * 8; else if (v.kind === 'transport') w += p.owner !== v.team ? -30 - (p.yards ? (g.level.raid ?? 0) - foe * 5 : 0) : foe ? -20 : 25; else w -= foe * 6 + (p.owner !== v.team ? 10 : 0); if (p.owner >= 0 && p.owner !== v.team) w -= g.lead(p.owner) * 8; if (w < bv) { bv = w; best = p; } } v.goal = best;
   }
   shoot(v, dt) {
     const f = this.f, g = f.g; if (v.state === 'climb') return;

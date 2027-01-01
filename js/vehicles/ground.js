@@ -42,7 +42,7 @@ export class Ground {
     if (v.driver) return; if (!v.crew) { this.move(v, 0, 0, dt); return; }
     const g = this.f.g; if (g.over) { this.move(v, 0, 0, dt); return; } if ((v.think -= dt) <= 0) { v.think = rand(.3, .45); this.plan(v); }
     this.steer(v, dt); this.shoot(v, dt); this.check(v, dt);
-    if (this.f.ready(v) && (v.target || v.goal && this.left(v) < 14)) this.f.squad(v);
+    if (this.f.ready(v) && (v.target || v.goal && this.left(v) < 14 + v.due * 4)) this.f.squad(v);
   }
   left(v) { const c = v.cell ?? -1; return v.goal && c >= 0 ? v.goal.road.dist[c] : 1e9; }
   plan(v) {

@@ -13,6 +13,7 @@ export class DeployScreen {
   attach(game, map) {
     this.game = game; this.map = map; this.wish = this.choice = BASE; this.ready = false; this.sign = ''; $('dspots').replaceChildren(); $('dlist').replaceChildren();
     const h = game.home[game.me], spots = [{ id: BASE, name: 'Base', x: h.x, z: h.z, cell: h.cell, p: null }, ...game.points.map(p => ({ id: p.id, name: p.name, x: p.x, z: p.z, cell: p.cell, p }))];
+    const small = this.small = spots.length > 17; $('dspots').classList.toggle('small', small);
     this.spots = spots.map(s => {
       const pin = document.createElement('button'), row = document.createElement('button'); pin.type = row.type = 'button'; pin.className = 'pin'; pin.innerHTML = '<span></span>'; pin.firstChild.textContent = s.p ? s.id : '⌂'; pin.tabIndex = -1; pin.title = s.name;
       row.innerHTML = '<kbd></kbd><b></b><i></i>'; row.children[0].textContent = s.id; row.children[1].textContent = s.name;
@@ -23,7 +24,9 @@ export class DeployScreen {
   // ---------------------------------------------------------------- vehicles, in levels that have them
   attachRides(fleet) {
     this.fleet = fleet; this.ride = null; this.yards = []; this.rides = []; $('drides').hidden = !fleet; $('drule').hidden = !fleet; $('drides').replaceChildren(); if (!fleet) return;
-    this.yards = fleet.yards.map(y => { const pin = document.createElement('button'); pin.type = 'button'; pin.className = 'pin yard'; pin.tabIndex = -1; pin.innerHTML = '<span></span>'; pin.firstChild.dataset.y = y.type; pin.onclick = () => this.pickYard(y); pin.ondblclick = () => { this.pickYard(y); this.confirm(); }; $('dspots').append(pin); return { y, x: y.x, z: y.z, pin }; });
+    // With many flags a building has no pin of its own: its sign sits on the flag that commands it.
+    for (const y of fleet.yards) { y.sign = null; const s = this.small && y.point.yards === 1 && this.spots.find(q => q.p === y.point); if (!s) continue; const i = y.sign = document.createElement('i'); i.dataset.y = y.type; i.onclick = e => { e.stopPropagation(); this.pickYard(y); }; i.ondblclick = e => { e.stopPropagation(); this.pickYard(y); this.confirm(); }; s.pin.classList.add('has'); s.pin.append(i); }
+    this.yards = fleet.yards.filter(y => !y.sign).map(y => { const pin = document.createElement('button'); pin.type = 'button'; pin.className = 'pin yard'; pin.tabIndex = -1; pin.innerHTML = '<span></span>'; pin.firstChild.dataset.y = y.type; pin.onclick = () => this.pickYard(y); pin.ondblclick = () => { this.pickYard(y); this.confirm(); }; $('dspots').append(pin); return { y, x: y.x, z: y.z, pin }; });
     this.rides = fleet.offers(fleet.g.me).map((o, i) => { const b = document.createElement('button'); b.type = 'button'; b.innerHTML = '<kbd></kbd><b></b><i></i>'; b.children[0].textContent = i + 1; b.children[1].textContent = o.spec.label; b.onclick = () => this.pickRide(o.kind, true); b.ondblclick = () => { this.pickRide(o.kind); this.confirm(); }; $('drides').append(b); return { kind: o.kind, b }; });
   }
   offer(kind) { return this.fleet.offers(this.game.me).find(o => o.kind === kind); }
@@ -66,7 +69,7 @@ export class DeployScreen {
     for (const s of this.spots) { s.pin.style.left = Math.max(14, Math.min(w - 14, (s.x - v.x) * v.k)) + 'px'; s.pin.style.top = Math.max(14, Math.min(h - 14, (s.z - v.z) * v.k)) + 'px'; }
     for (const s of this.yards) { s.pin.style.left = Math.max(14, Math.min(w - 14, (s.x - v.x) * v.k)) + 'px'; s.pin.style.top = Math.max(14, Math.min(h - 14, (s.z - v.z) * v.k)) + 'px'; } const pins = [...this.spots, ...this.yards];
     // Pins that would cover each other move apart: a base lies close to its first flag.
-    for (let n = 0; n < 12; n++) for (const [i, a] of pins.entries()) for (const b of pins.slice(i + 1)) { const x = parseFloat(b.pin.style.left) - parseFloat(a.pin.style.left), y = parseFloat(b.pin.style.top) - parseFloat(a.pin.style.top), d = Math.hypot(x, y); if (d < 31) { const k = (31 - d) / 2 / (d || 1), dx = d ? x * k : 8, dy = y * k; const put = (p, X, Y) => { p.style.left = Math.max(14, Math.min(w - 14, parseFloat(p.style.left) + X)) + 'px'; p.style.top = Math.max(14, Math.min(h - 14, parseFloat(p.style.top) + Y)) + 'px'; }; put(a.pin, -dx, -dy); put(b.pin, dx, dy); } }
+    const gap = this.small ? 32 : 31; for (let n = 0; n < (this.small ? 40 : 12); n++) for (const [i, a] of pins.entries()) for (const b of pins.slice(i + 1)) { const x = parseFloat(b.pin.style.left) - parseFloat(a.pin.style.left), y = parseFloat(b.pin.style.top) - parseFloat(a.pin.style.top), d = Math.hypot(x, y); if (d < gap) { const k = (gap - d) / 2 / (d || 1), dx = d ? x * k : 8, dy = y * k; const put = (p, X, Y) => { p.style.left = Math.max(14, Math.min(w - 14, parseFloat(p.style.left) + X)) + 'px'; p.style.top = Math.max(14, Math.min(h - 14, parseFloat(p.style.top) + Y)) + 'px'; }; put(a.pin, -dx, -dy); put(b.pin, dx, dy); } }
   }
   /** Every frame while open. */
   tick() {
@@ -75,8 +78,8 @@ export class DeployScreen {
     const c = $('dmap'); this.map.draw(c.getContext('2d'), c.width, c.height, g, { m: this.scale, flags: false, names: true, yards: false });
     const n = Math.ceil(wait), sign = [this.ride?.kind, this.ride?.yard.n, ...this.fleet ? [...this.fleet.offers(g.me).map(o => o.n), ...this.fleet.yards.map(y => y.point.owner)] : [], this.choice, this.ready, n, ...this.spots.map(s => s.p ? s.p.owner + (this.free(s) ? 'f' : '') : '')].join(); if (sign === this.sign) return; this.sign = sign;
     for (const s of this.spots) {
-      const t = teamOf(s.p ? s.p.owner : g.me), free = this.free(s), on = !this.ride && s.id === this.choice; s.pin.firstChild.dataset.s = s.p ? t.shape : 'home'; s.pin.style.setProperty('--c', t.hud); s.row.hidden = !!s.p && s.p.owner !== g.me;
-      for (const b of [s.pin, s.row]) { b.classList.toggle('on', on); b.classList.toggle('no', !free); b.setAttribute('aria-disabled', !free); b.setAttribute('aria-pressed', on); } s.pin.setAttribute('aria-label', `${s.name}, ${!s.p ? 'always open' : t.name}`);
+      const t = teamOf(s.p ? s.p.owner : g.me), free = this.free(s), on = !this.ride && s.id === this.choice, rides = !!this.ride?.yard.sign && this.ride.yard.point === s.p; s.pin.firstChild.dataset.s = s.p ? t.shape : 'home'; s.pin.style.setProperty('--c', t.hud); s.row.hidden = !!s.p && s.p.owner !== g.me;
+      for (const b of [s.pin, s.row]) { b.classList.toggle('on', on); b.classList.toggle('no', !free); b.setAttribute('aria-disabled', !free); b.setAttribute('aria-pressed', on); } s.pin.classList.toggle('on', on || rides); s.pin.setAttribute('aria-label', `${s.name}, ${!s.p ? 'always open' : t.name}`);
       s.row.children[2].textContent = on ? 'Chosen' : free ? '' : 'Under attack';
     }
     this.drawRides(); if (this.ride) { const l = this.offer(this.ride.kind).spec.noun; $('dgo').textContent = n > 0 ? this.ready ? `Your ${l} in ${n}…` : `Take the ${l} in ${n}` : `Take the ${l} at ${this.ride.yard.point.name}`; $('dgo').classList.toggle('set', this.ready); return; }

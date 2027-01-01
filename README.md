@@ -1,6 +1,6 @@
 # LazienkaXD
 
-A third-person toy-soldier shooter in three.js. You are a plastic soldier fighting over the rooms of a house: 12 against 12 in a single room, or four armies of 10 on the whole floor. You pick your army in the menu. 1 m = 20 game units.
+A third-person toy-soldier shooter in three.js. You are a plastic soldier fighting over the rooms of a house: 12 against 12 in a single room, or four armies of 50, 200 soldiers in all, on the whole floor. You pick your army in the menu. 1 m = 20 game units.
 
 ## Play locally
 
@@ -22,7 +22,7 @@ Every push to `main` deploys there through `.github/workflows/pages.yml`. There 
 | Attic room | Ramps and rulers to the sofa, the television table and the desk; there is room to fight under the furniture too | A robot vacuum that crosses the open floor |
 | Whole floor | Ramps and rulers to the beds, the sofa, the low table, the weight bench and the shower; three cable holes between rooms | Four armies: green, tan, blue and red, each starting in a room of its own; most ways lead through the hall; war factories, airports and lanes wide enough for a tank |
 
-Pick one on the start card, with the mouse or with the arrow keys and Enter. The bathroom and the attic have five flags, the floor fourteen. Only the picked level is downloaded and built.
+Pick one on the start card, with the mouse or with the arrow keys and Enter. The bathroom and the attic have five flags, the floor twenty. Only the picked level is downloaded and built.
 
 To add a level, put an entry in `js/levels/index.js` and a module with the same shape as `js/levels/bathroom.js` next to it. Level modules use metres. Small changes to flags, spawns, cover and puddles shift the balance a lot, so let the computer play a few dozen matches against itself afterwards.
 
@@ -32,22 +32,22 @@ To add a level, put an entry in `js/levels/index.js` and a module with the same 
 - Every melted soldier costs its army one reinforcement, and every army with fewer flags than the leader keeps losing more, the faster the further it is behind. An army with none left is out: its soldiers melt and its flags fall.
 - You win when yours is the last army, and lose when it is out.
 - Before the match and after each death a map shows where you can come in: at your base, always, or at a flag your army holds and nobody is taking. The last choice is kept, so Enter is enough.
-- With four armies the computer's soldiers of an army that is ahead take longer to come back (`handicap`), and the others prefer to attack it (`grudge`). Otherwise the army in the quietest corner always wins.
+- With four armies the others prefer to attack the one that is ahead in flags (`grudge`) and reinforcements (`envy`), and the computer's soldiers of an army short of reinforcements come back up to 6 seconds later (`thrift`), so that it loses fewer. Otherwise the army in the quietest corner always wins. An army's fallen come back together, every 12 seconds (`wave`).
 
-The menu offers green and tan in the bathroom and the attic, and green, tan, blue and red on the whole floor. Your choice is remembered; in a level without that army you are with green, and the menu says so. "Fight again" keeps your army. Difficulty changes how well the armies against you aim and how much their hits hurt you.
+The menu offers green and tan in the bathroom and the attic, and green, tan, blue and red on the whole floor. Your choice is remembered; in a level without that army you are with green, and the menu says so. "Fight again" keeps your army. Difficulty changes how well the armies against you aim and how much their hits hurt you. On the whole floor it also moves the balance above for your army: on easy it may get 8 per cent ahead before the others turn on it, on hard that happens while it is still 8 per cent behind.
 
 Each army has a shape as well as a colour: green disc, tan square, blue shield, red diamond. A hollow disc is nobody's flag.
 
 ## Vehicles
 
-On the whole floor, the first flag of each army comes with a war factory and an airport; the storage room has a war factory and the bathroom an airport. A building works for whoever holds its flag and starts its clock again when it changes hands.
+On the whole floor, every room an army starts in has a war factory on the floor and an airport up on the furniture, each with a flag of its own beside it: the airstrips lie on the big bed, the sofa bed, the weight bench and the sofa. The storage room has a war factory and the bathroom an airport. All of them belong to nobody at the start, so an army has to take a building's flag before it gets vehicles. A building works for whoever holds its flag and starts its clock again when it changes hands.
 
 - Every minute each building sends out one random vehicle that its army still lacks. An army has at most 2 jeeps, 1 tank, 1 APC, 3 fighters, 1 bomber and 1 paratrooper transport. More buildings mean faster replacement, not higher limits.
 - You can take any vehicle yourself on the deploy screen, from a building your army holds. If the army already has all of that type, a random one that the computer drives makes room, at no cost.
-- Losing a vehicle costs reinforcements: jeep 3, fighter 4, APC 5, bomber and transport 6, tank 8.
-- Vehicles take flags on the floor, in the shower and, over the wide cardboard ramp, on the low table. The big bed and the weight bench are for soldiers only.
-- The APC and the transport bring a squad of five once a minute, the transport on parachutes. These soldiers do not come back and cost nothing.
-- Rockets, shells and bombs hurt everything. Rifles and machine guns do little to armour and some damage to jeeps and planes. Your own rockets and grenades count double against vehicles. A plane that touches a wall is turned away and loses a little health.
+- Losing a vehicle costs reinforcements: jeep 6, fighter 8, APC 10, bomber and transport 12, tank 16. A soldier costs 1; each army has 1600.
+- Vehicles take flags on the floor, in the shower and, over the wide cardboard ramp, on the low table. The airports on the furniture are for soldiers only: a brick stands on the ramps.
+- The APC brings a squad of five every 60 seconds, the transport one every 30 seconds, on parachutes. These soldiers do not come back and cost nothing.
+- Rockets, shells and bombs hurt everything. Rifles and machine guns do little to armour and some damage to jeeps and planes. Your own shots, rockets and grenades do much more to vehicles than those of the computer's soldiers. A plane that touches a wall is turned away and loses a little health.
 
 ## Controls
 

@@ -23,7 +23,7 @@ const LIST = [
     },
   },
   {
-    id: 'floor', name: 'Whole floor', tagline: 'Seven rooms, four armies, one hall.', sides: 4, size: 10, vehicles: true, homes: ['Orange room', 'Attic room', 'Gym room', 'Living room'],
+    id: 'floor', name: 'Whole floor', tagline: 'Seven rooms, four armies, one hall.', sides: 4, size: 50, vehicles: true, homes: ['Orange room', 'Attic room', 'Gym room', 'Living room'],
     hint: 'Every army starts in its own room with one flag. The hall and three cable holes connect them.',
     load: () => import('./floor.js'),
     draw(g, w, h) {

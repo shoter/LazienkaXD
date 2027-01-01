@@ -14,10 +14,12 @@ export function toys(kit) {
   const board = (a, b, w, t, mat, more) => { const dx = b[0] - a[0], dy = b[1] - a[1], dz = b[2] - a[2], flat = Math.hypot(dx, dz), l = Math.hypot(flat, dy); kit.place({ x: a[0], y: a[1], z: a[2], ry: Math.atan2(dx, dz), rx: -Math.atan2(dy, flat) }, () => { kit.box(-w / 2, -t, 0, w / 2, 0, l, mat); more?.(l); }); };
   return {
     P, board,
-    /** Cardboard ramp with strips of tape for small boots. kerb: height of folded-up edges, so that vehicles come from the front only. */
-    ramp: (a, b, w = .21, kerb = 0) => board(a, b, w, .012, card(kit), l => { const n = Math.round(l / .085); for (let i = 1; i < n; i++) kit.box(-w / 2 + .006, 0, l * i / n, w / 2 - .006, .0022, l * i / n + .012, tape, TINY); if (kerb) for (const s of [-1, 1]) kit.box(Math.min(s * w / 2, s * (w / 2 + .012)), -.012, 0, Math.max(s * w / 2, s * (w / 2 + .012)), kerb, l, card(kit)); }),
+    /** Cardboard ramp with strips of tape for small boots. kerb: height of folded-up edges, so that vehicles come from the front only. post: colour of a brick standing in the middle near the foot, so that only soldiers pass. */
+    ramp: (a, b, w = .21, kerb = 0, post) => board(a, b, w, .012, card(kit), l => { const n = Math.round(l / .085); for (let i = 1; i < n; i++) kit.box(-w / 2 + .006, 0, l * i / n, w / 2 - .006, .0022, l * i / n + .012, tape, TINY); if (kerb) for (const s of [-1, 1]) kit.box(Math.min(s * w / 2, s * (w / 2 + .012)), -.012, 0, Math.max(s * w / 2, s * (w / 2 + .012)), kerb, l, card(kit)); if (post) { kit.box(-.032, 0, .12, .032, .09, .184, C(post)); for (const x of [-.016, .016]) for (const z of [.136, .168]) kit.cyl([x, .09, z], [x, .097, z], .01, C(post), TINY, 12); } }),
     /** Wooden rule with a mark every centimetre. */
     ruler: (a, b, w = .17, wood = 0xd9b06a) => board(a, b, w, .01, P(wood), l => { for (let i = 1; i * .01 < l; i++) { const q = i % 10 ? i % 5 ? .012 : .02 : .032; for (const s of [-1, 1]) kit.box(Math.min(s * w / 2, s * (w / 2 - q)), 0, i * .01 - .0007, Math.max(s * w / 2, s * (w / 2 - q)), .0008, i * .01 + .0007, dark, TINY); } kit.box(-.001, 0, 0, .001, .0008, l, P(0x963c28), TINY); }),
+    /** Flat building plate from a brick set, w along x and l along z, its top at height y: keeps an airstrip level on cushions and blankets. */
+    deck: (x, z, w, l, y, t, c = 0x9aa0a3) => block(x, y - t, z, w, t, l, P(c, .5), 0, .004),
     /** Wall of toy bricks, n long; one colour per course from the ground up. */
     wall: (x, z, r, n, cols, y = 0) => cols.forEach((c, k) => { for (let i = 0; i < n; i++) { const d = (i - (n - 1) / 2) * .1285 + (k % 2 ? .032 : 0); kit.brick(x + Math.cos(r) * d, z - Math.sin(r) * d, 4, 2, C(c), r, y + k * .038); } }),
     bags: (x, z, r, of = 'none', n = 5, y = 0) => kit.bags(x, z, r, P(BAGS[of], .55), y, n),

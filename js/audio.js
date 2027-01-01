@@ -1,5 +1,8 @@
 // All sounds are synthesised; there are no audio files.
-let ac, master, noise, muted = false, busy = 0;
+let ac, master, noise, muted = false, busy = 0, crowd = false, shots = [];
+const GUNS = new Set(['rifle', 'mg', 'sniper']);
+/** In a big battle only the guns that stand out are played: the more shots sound already, the louder a new one must be. At most ten at a time. */
+export function crowded(on) { crowd = on; shots = []; }
 export function initAudio() {
   if (ac) { ac.resume(); return; }
   const AC = window.AudioContext || window.webkitAudioContext; if (!AC) return;
@@ -21,6 +24,7 @@ function tone(dst, type, f0, f1, len, vol, delay = 0) {
 }
 export function play(name, vol = 1, pan = 0) {
   if (!ac || muted || vol < .02 || (busy > 28 && vol < .5)) return;
+  if (crowd && GUNS.has(name) && vol < .75) { const t = ac.currentTime; shots = shots.filter(q => q > t); if (shots.length > 9 || vol < .03 + shots.length * .035) return; shots.push(t + .12); }
   const d = out(vol, Math.max(-1, Math.min(1, pan))), r = .92 + Math.random() * .16;
   switch (name) {
     case 'rifle': burst(d, 'bandpass', 2400 * r, 500, .13, .9); tone(d, 'triangle', 210 * r, 60, .08, .5); break;

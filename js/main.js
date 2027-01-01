@@ -3,7 +3,7 @@ import { RoomEnvironment } from '../vendor/addons/RoomEnvironment.js';
 import { S } from './kit.js';
 import { LEVELS } from './levels/index.js';
 import { buildStage, fetchLevel } from './stage.js';
-import { Game, WEAPONS, DIFF } from './game.js';
+import { Game, WEAPONS, DIFF, SQUADS } from './game.js';
 import { TEAMS, teamOf, fill } from './teams.js';
 import { LevelMap } from './map.js';
 import { DeployScreen } from './deploy.js';
@@ -28,12 +28,13 @@ addEventListener('resize', () => { resize(); if (state === 'deploy') { deploy.si
 let state = 'menu', shake = 0, hitT = 0, hurtT = 0, killT = 0, hurtFrom = null, diffName = 'normal';
 let sens = 1; try { sens = clamp(+localStorage.getItem('lxd-sens') || 1, .2, 3); } catch { /* private mode */ }
 // menu: the computer plays by itself. deploy: choosing where to come in. The battle also stands still while `opening`, before the first soldier.
-let opening = false, back = 'play', deadT = 0; const live = () => state === 'play' || state === 'deploy';
+let fed = 0, opening = false, back = 'play', deadT = 0; const live = () => state === 'play' || state === 'deploy';
 function line(box, max, e, ms) { $(box).prepend(e); while ($(box).children.length > max) $(box).lastChild.remove(); setTimeout(() => e.remove(), ms); }
 function say(text, cls = '') { const e = document.createElement('div'); e.className = cls; e.textContent = text; line('log', 3, e, 4200); }
 const hooks = {
   kill(by, v, head) {
     if (state === 'menu') return;
+    if (game.crowd && !by?.isPlayer && !v.isPlayer) { if (v.pos.distanceTo(camera.position) > 45 || game.time - fed < 1.2) return; fed = game.time; } // 200 soldiers would fill the list ten times a second
     const r = document.createElement('div'), a = document.createElement('b'), b = document.createElement('b'), m = document.createElement('i');
     a.className = teamOf(by?.team ?? v.team).key; a.textContent = by && by !== v ? by.name : ''; b.className = teamOf(v.team).key; b.textContent = v.name; m.textContent = head ? 'headshot' : 'melted'; if (!by || by === v) r.append(b, m); else r.append(a, m, b);
     if (by?.isPlayer || v.isPlayer) r.className = 'mine'; line('feed', 5, r, 5000);
@@ -76,7 +77,7 @@ addEventListener('wheel', e => { if (state === 'play' && pl.alive && !pl.vehicle
 const deploy = new DeployScreen(enter);
 addEventListener('keydown', e => {
   if (e.repeat) return; keys.add(e.code);
-  if (e.code === 'KeyM') say(toggleMute() ? 'Sound off' : 'Sound on');
+  if (e.code === 'KeyM' && !(state === 'deploy' && deploy.get('M'))) say(toggleMute() ? 'Sound off' : 'Sound on');
   if (state === 'deploy') { if (e.code === 'Escape') pause(); else deploy.key(e); return; }
   if (state !== 'play') return; if (['Space', 'Tab'].includes(e.code)) e.preventDefault(); if (e.code === 'Escape' && !locked()) { pause(); return; } if (!pl.alive) return;
   if (e.code === 'KeyE' && game.fleet) { if (pl.vehicle) game.fleet.leave(); else game.fleet.enter(); return; }
@@ -177,7 +178,7 @@ function drawHud() {
   if (hurtT > 0 && hurtFrom) { const an = Math.atan2(hurtFrom.pos.x - pl.pos.x, hurtFrom.pos.z - pl.pos.z) - (yaw + Math.PI); $('hdir').style.transform = `rotate(${-an}rad)`; $('hdir').style.opacity = hurtT * 2; } else $('hdir').style.opacity = 0;
   $('dead').hidden = pl.alive; $('squad').hidden = !game.squad && !ride;
   for (const { p, a } of marks) {
-    proj.set(p.x, p.y + 7, p.z).project(camera); const vis = proj.z < 1 && Math.abs(proj.x) < .97 && Math.abs(proj.y) < .95; a.style.display = vis ? '' : 'none'; if (!vis) continue; const far = chart.follows ? clamp((camera.position.distanceTo(proj.set(p.x, p.y + 7, p.z)) - 60) / 90, 0, 1) : 0; proj.project(camera);
+    proj.set(p.x, p.y + 7, p.z).project(camera); const vis = !(game.points.length > 16 && Math.hypot(p.x - camera.position.x, p.z - camera.position.z) > 130) && proj.z < 1 && Math.abs(proj.x) < .97 && Math.abs(proj.y) < .95; a.style.display = vis ? '' : 'none'; if (!vis) continue; const far = chart.follows ? clamp((camera.position.distanceTo(proj.set(p.x, p.y + 7, p.z)) - 60) / 90, 0, 1) : 0; proj.project(camera);
     a.style.transform = `translate(${(proj.x * .5 + .5) * innerWidth}px,${(.5 - proj.y * .5) * innerHeight}px) translate(-50%,-50%) scale(${1 - far * .35})`; a.style.opacity = .88 - far * .4;
   }
   chart.draw(mg, map.width, map.height, game, { at: pl.pos, yaw });
@@ -189,12 +190,12 @@ function drawTally() {
 }
 let spotI = 0; // Enemies in anyone's view show on the map; check one per frame.
 function spot() {
-  const F = game.fleet; if (F) { const all = [...game.soldiers, ...F.list], e = all[spotI = (spotI + 1) % all.length]; if (e.alive && !e.vehicle && e.team !== game.me && (game.soldiers.some(s => s.team === game.me && s.alive && (s.target === e || s.isPlayer && s.pos.distanceTo(e.pos) < 45 && game.sees(s, e))) || F.list.some(v => v.team === game.me && (v.target === e || v.driver && v.pos.distanceTo(e.pos) < 60 && F.sees(v, e))))) e.spot = game.time; return; }
+  const F = game.fleet; if (F) { const all = [...game.soldiers, ...F.list]; for (let k = all.length / 50 | 0; k >= 0; k--) { const e = all[spotI = (spotI + 1) % all.length]; if (e.alive && !e.vehicle && e.team !== game.me && (game.soldiers.some(s => s.team === game.me && s.alive && (s.target === e || s.isPlayer && s.pos.distanceTo(e.pos) < 45 && game.sees(s, e))) || F.list.some(v => v.team === game.me && (v.target === e || v.driver && v.pos.distanceTo(e.pos) < 60 && F.sees(v, e))))) e.spot = game.time; } return; }
   const { me, size } = game, i = spotI = (spotI + 1) % (game.soldiers.length - size), e = game.soldiers[i < me * size ? i : i + size]; if (e.alive && game.soldiers.some(s => s.team === me && s.alive && (s.target === e || s.isPlayer && s.pos.distanceTo(e.pos) < 45 && game.sees(s, e)))) e.spot = game.time; }
 /** With more than two sides in the field, a pale arrow floats over everyone on yours. */
 let arrows = null; const am = new THREE.Matrix4();
-function setupArrows() { arrows = null; if (game.teams < 3) return; arrows = new THREE.InstancedMesh(new THREE.ConeGeometry(.17, .3, 4).rotateX(Math.PI), new THREE.MeshBasicMaterial({ toneMapped: false }), game.size + 40); arrows.frustumCulled = false; world.scene.add(arrows); }
-function drawArrows() { if (!arrows) return; let n = 0; if (live()) for (const s of game.soldiers) if (s.team === game.me && s.alive && !s.isPlayer) { if (n < game.size + 28) arrows.setMatrixAt(n++, am.makeTranslation(s.pos.x, s.pos.y + 2.35, s.pos.z)); } if (game.fleet && live()) for (const v of game.fleet.list) if (v.team === game.me && !v.driver) arrows.setMatrixAt(n++, am.makeTranslation(v.pos.x, v.pos.y + v.spec.h + .7, v.pos.z)); arrows.count = n; arrows.instanceMatrix.needsUpdate = true; }
+function setupArrows() { arrows = null; if (game.teams < 3) return; arrows = new THREE.InstancedMesh(new THREE.ConeGeometry(.17, .3, 4).rotateX(Math.PI), new THREE.MeshBasicMaterial({ toneMapped: false }), game.size + SQUADS + 20); arrows.frustumCulled = false; world.scene.add(arrows); }
+function drawArrows() { if (!arrows) return; let n = 0; if (live()) for (const s of game.soldiers) if (s.team === game.me && s.alive && !s.isPlayer) { if (n < game.size + SQUADS + 5) { /* in a crowd the arrows right in front of the camera would fill the picture */ const k = game.crowd ? clamp((camera.position.distanceTo(s.pos) - 2) / 12, 0, 1) : 1; if (k > 0) arrows.setMatrixAt(n++, am.makeScale(k, k, k).setPosition(s.pos.x, s.pos.y + 2.2 + .15 * k, s.pos.z)); } } if (game.fleet && live()) for (const v of game.fleet.list) if (v.team === game.me && !v.driver) arrows.setMatrixAt(n++, am.makeTranslation(v.pos.x, v.pos.y + v.spec.h + .7, v.pos.z)); arrows.count = n; arrows.instanceMatrix.needsUpdate = true; }
 
 // ---------------------------------------------------------------- screens
 function show(name) { for (const s of ['menu', 'pause', 'over', 'deploy']) $(s).hidden = s !== name; $('hud').hidden = !!name && name !== 'pause' && name !== 'deploy'; document.body.classList.toggle('playing', !name); document.body.classList.toggle('choosing', name === 'deploy' || name === 'pause' && back === 'deploy'); }
@@ -255,7 +256,7 @@ async function loadLevel(id) {
   try {
     const level = await fetchLevel(id); await new Promise(r => setTimeout(r, 30)); // let the button repaint before the build blocks the page
     if (n !== wanted) return false;
-    unload(); const w = await buildStage(level, environment, async done => { $('play').textContent = `Setting up the rooms… ${Math.round(done * 90)}%`; await new Promise(r => setTimeout(r)); return n === wanted; }); if (!w) return false; field = w.field; fx = new FX(w.scene, field); game = new Game(w.scene, w, fx, hooks); pl = game.player; world = w;
+    unload(); const w = await buildStage(level, environment, async done => { $('play').textContent = `Setting up the rooms… ${Math.round(done * 90)}%`; await new Promise(r => setTimeout(r)); return n === wanted; }); if (!w) return false; field = w.field; fx = new FX(w.scene, field, (level.teams ?? 2) * (level.teamSize ?? 12) > 60); game = new Game(w.scene, w, fx, hooks); if (game.crowd) fx.skip = (x, z) => w.plan && !w.plan.shows(x, z) || Math.hypot(x - camera.position.x, z - camera.position.z) > 110; fed = 0; pl = game.player; world = w;
     renderer.toneMappingExposure = level.lighting.exposure; camera.far = (level.far ?? 11) * S; camera.updateProjectionMatrix();
     drops = w.drips.map((l, i) => { const m = new THREE.Mesh(dropGeo, dropMat); m.visible = false; w.scene.add(m); return { l, m, wait: 1 + i * .7, v: 0 }; });
     setupHud(); setupArrows(); opening = false; aiming = firing = false; hurtFrom = null; state = 'menu'; photo = id; busy(false); return true;
@@ -264,7 +265,7 @@ async function loadLevel(id) {
 function unload() { if (!world) return; game.dispose(); arrows = null; world.dispose(); renderer.renderLists.dispose(); world = game = pl = fx = field = chart = null; drops = []; marks = []; }
 function busy(on) { $('play').disabled = on; $('play').textContent = on ? 'Setting up the room…' : `Join the ${TEAMS[side()].name} army`; }
 /** Leave out what this camera cannot see. */
-function view(cam) { world.cull(cam); if (world.plan) for (const s of game.soldiers) s.m.body.visible = world.plan.shows(s.pos.x, s.pos.z); if (world.plan && game.fleet) for (const v of game.fleet.list) { const { x, z } = v.pos, w = v.spec.w; v.m.visible = world.plan.shows(x, z) || world.plan.shows(x + w, z) || world.plan.shows(x - w, z) || world.plan.shows(x, z + w) || world.plan.shows(x, z - w); } }
+function view(cam) { world.cull(cam); const { plan } = world; game.ranks.draw(game.soldiers, cam, plan && ((x, z) => plan.shows(x, z))); if (plan) for (const p of game.points) p.mast.visible = plan.shows(p.x, p.z); if (plan && game.fleet) for (const v of game.fleet.list) { const { x, z } = v.pos, w = v.spec.w; v.m.visible = world.plan.shows(x, z) || world.plan.shows(x + w, z) || world.plan.shows(x - w, z) || world.plan.shows(x, z + w) || world.plan.shows(x, z - w); } }
 /** Once a level is up, its card shows a real picture of it. */
 function takePhoto() {
   const c = world.level.thumbCamera, t = thumbs[photo], g = t.getContext('2d'), v = renderer.domElement, ar = t.width / t.height; photo = null;

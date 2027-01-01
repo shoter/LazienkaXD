@@ -33,7 +33,7 @@ export function sofa({ kit, c, P }) {
     padded(c, X[i] + .004, .44, -5.86, X[i + 1] - .004, .7, -5.6, cloth, { r: .06, puff: [0, .008, .02] });
     kit.place({ x: (X[i] + X[i + 1]) / 2, y: .66, z: -5.79, rx: -.12 }, () => padded(c, X[i] / 2 - X[i + 1] / 2 + .005, 0, -.09, X[i + 1] / 2 - X[i] / 2 - .005, .275, .085, cloth, { r: .055, puff: [0, .01, .016] }));
   }
-  for (const [x, t] of [[-7.24, .12], [-6.52, -.1]]) kit.place({ x, y: .575, z: -5.47, ry: t, rx: .62 }, () => { c.cushion(.5, .34, .15, cloth, cloth, undefined, { n: 12, plump: .55 }); kit.blocker(-.2, -.062, -.13, .2, .062, .13); }); // the blocker fills it: a cushion is two sheets
+  for (const [x, t] of [[-6.96, .1], [-6.02, -.1]]) kit.place({ x, y: .575, z: -5.47, ry: t, rx: .62 }, () => { c.cushion(.5, .34, .15, cloth, cloth, undefined, { n: 12, plump: .55 }); kit.blocker(-.2, -.062, -.13, .2, .062, .13); }); // the blocker fills it: a cushion is two sheets
   const tray = c.wood(0xd9b582, false, .5), arch = [], th = .009; for (let s = 0; s < 2; s++) { const w = .122 - (s ? th : 0), h = .632 - (s ? th : 0), r = .05 - (s ? th : 0), p = [[-w, .5]]; for (let i = 0; i <= 5; i++) { const a = PI - i * PI / 10; p.push([-w + r + r * Math.cos(a), h - r + r * Math.sin(a)]); } for (let i = 0; i <= 5; i++) { const a = PI / 2 - i * PI / 10; p.push([w - r + r * Math.cos(a), h - r + r * Math.sin(a)]); } p.push([w, .5]); arch.push(...s ? p.reverse() : p); }
   kit.place({ x: -7.91, z: -5.16 }, () => { for (let i = 0; i < 6; i++) kit.place({ z: (i - 2.5) * .066 }, () => c.extrude(arch.slice().reverse(), .064, tray)); });
 }
