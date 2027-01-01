@@ -27,7 +27,7 @@ export class Game {
     const { level, field } = world, nav = buildNav(field), { cellsWhere } = nav, teams = this.teams = Math.max(2, Math.min(TEAMS.length, level.teams ?? 2)), size = this.size = Math.min(MAX_SIZE, level.teamSize ?? TEAM_SIZE);
     /** A battle too big for everybody to look at everybody: other ways of choosing targets, flags and places to come in. */
     this.crowd = teams * size > 60; crowded(this.crowd);
-    Object.assign(this, { scene, world, fx, hooks, field, nav, level }); this.startTickets = level.tickets ?? START_TICKETS; this.sides = Array.from({ length: teams }, (_, t) => t);
+    Object.assign(this, { scene, world, fx, hooks, field, nav, level }); this.startTickets = level.tickets ?? START_TICKETS; this.bots = level.bots ?? size; /* the computer fills each army up to this many; places beyond that are for players only */ this.sides = Array.from({ length: teams }, (_, t) => t);
     this.troops = new THREE.Group(); this.props = new THREE.Group(); scene.add(this.troops, this.props);
     // A flag's `side` has raised it by `cap` (0..1); `owner` holds it once cap has reached 1, until it is back at 0.
     this.points = level.points.map(p => {
@@ -70,9 +70,13 @@ export class Game {
     if (this.rover) { Object.assign(this.rover, { s: 0, wait: this.rover.first, on: false }); this.placeRover(1); }
     for (const p of this.world.puddles) p.r = p.base;
     for (const s of this.soldiers) { s.isPlayer = withPlayer && s === this.player; s.name = s.isPlayer ? 'You' : RANKS[s.i / 12 | 0] + ' ' + TEAMS[s.team].names[s.i % 12]; s.role = s.isPlayer ? this.role : MIX[s.i % MIX.length]; s.kitAt = s.selfAt = 0; s.m.hide = false; s.kills = s.deaths = 0; this.spawn(s, true); }
-    if (this.crowd) this.parade();
+    if (this.crowd) this.parade(); for (const s of this.soldiers) if (this.benched(s)) this.bench(s);
     if (withPlayer) { const s = this.player; s.alive = false; s.deadT = 99; s.fall = 0; s.fallDir = -1; s.m.root.visible = false; }
   }
+
+  /** A place that stays empty until a player takes it. */
+  benched(s) { return s.i >= this.bots && !s.isPlayer && !s.extra; }
+  bench(s) { s.alive = false; s.deadT = 99; s.m.root.visible = false; }
 
   // ---------------------------------------------------------------- props
   flags() {
@@ -480,7 +484,7 @@ export class Game {
     for (const s of this.soldiers) {
       const down = s.alive && s.downT > 0; if (down) { s.downT -= dt; const k = Math.max(0, s.downT); this.move(s, s.kx * k, s.kz * k, dt); s.speed = 0; } // knocked over
       if (s.alive) { if (s.chute && !s.isPlayer) this.fleet.glide(s, dt); else if (!s.isPlayer) { if (!down) this.ai(s, dt); } else if (this.time - s.hurtT > 5 && s.hp < 100) s.hp = Math.min(100, s.hp + 9 * dt); }
-      else { if (s.deadT < 2.4 && s.deadT + dt >= 2.4) this.sound('melt', s.pos, .4); s.deadT += dt; if (!s.isPlayer && !s.extra && !this.over && this.live[s.team] && s.deadT > this.delay(s)) this.spawn(s); } // the player comes back through deploy()
+      else { if (s.deadT < 2.4 && s.deadT + dt >= 2.4) this.sound('melt', s.pos, .4); s.deadT += dt; if (!s.isPlayer && !s.extra && s.i < this.bots && !this.over && this.live[s.team] && s.deadT > this.delay(s)) this.spawn(s); } // the player comes back through deploy()
       this.animate(s, dt);
     }
     this.orders(dt); this.updateRover(dt); this.updateShots(dt); if (!this.over) this.fleet?.update(dt); this.updatePoints(dt);

@@ -1,10 +1,11 @@
 // The level list. This file is all the menu needs; a level's own module loads only when it is picked.
 // sides and size: armies and soldiers in each, for the text on the start card (2 and 12 unless given). homes: the room each army starts in, in the order green, tan, blue, red.
+// tickets: reinforcements of each army, unless the player or the admin of a server sets another number.
 // vehicles: the start card names the key for them.
 // draw(ctx, w, h) paints a stand-in thumbnail until the level has been loaded and photographed.
 const LIST = [
   {
-    id: 'bathroom', name: 'Bathroom', tagline: 'A flooded floor and a tub to hold.',
+    id: 'bathroom', name: 'Bathroom', tagline: 'A flooded floor and a tub to hold.', tickets: 250,
     hint: 'Cardboard ramps lead up to the bathtub and the washing machine. Puddles slow you down.',
     load: () => import('./bathroom.js'),
     draw(g, w, h) {
@@ -13,7 +14,7 @@ const LIST = [
     },
   },
   {
-    id: 'attic', name: 'Attic room', tagline: 'Low roof, red lights, a loose vacuum.',
+    id: 'attic', name: 'Attic room', tagline: 'Low roof, red lights, a loose vacuum.', tickets: 280,
     hint: 'Ramps and rulers lead up to the sofa, the television table and the desk. Mind the robot vacuum.',
     load: () => import('./attic.js'),
     draw(g, w, h) {
@@ -23,7 +24,7 @@ const LIST = [
     },
   },
   {
-    id: 'floor', name: 'Whole floor', tagline: 'Seven rooms, four armies, one hall.', sides: 4, size: 50, vehicles: true, homes: ['Orange room', 'Attic room', 'Gym room', 'Living room'],
+    id: 'floor', name: 'Whole floor', tagline: 'Seven rooms, four armies, one hall.', sides: 4, size: 50, tickets: 1600, vehicles: true, homes: ['Orange room', 'Attic room', 'Gym room', 'Living room'],
     hint: 'Every army starts in its own room with one flag. The hall and three cable holes connect them.',
     load: () => import('./floor.js'),
     draw(g, w, h) {
@@ -35,5 +36,7 @@ const rects = (g, w, h) => (c, x, y, a, b) => { g.fillStyle = c; g.fillRect(x * 
 const disc = (g, x, y, r, c) => { g.fillStyle = c; g.beginPath(); g.arc(x, y, r, 0, 7); g.fill(); };
 
 export const LEVELS = LIST;
+/** What may be set for a match: bots in each army, and its reinforcements. */
+export const BOTS = { min: 1, max: 50 }, TICKETS = { min: 10, max: 9999 };
 /** Name and id for a level module to spread into itself, so they are written down once. */
 export function card(id) { const { load, draw, sides, size, homes, vehicles, ...rest } = LIST.find(l => l.id === id); return { ...rest, ...sides && { teams: sides }, ...size && { teamSize: size } }; }

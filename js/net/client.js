@@ -12,13 +12,13 @@ const keep = (k, v) => { try { if (v === undefined) return localStorage.getItem(
 const GAP = EVERY * 1000 / TICK, FLUSH = 30, AGAIN = [500, 1500, 3000, 5000, 8000, 12000]; // ms: between two snapshots; between two messages with moves; before each try to come back
 
 // ---------------------------------------------------------------- the line
-const WHY = { version: 'The server has a newer version of the game. Reload the page.', password: 'That password is not right.', full: 'This room is full. Try another level, or wait a moment.', name: 'Pick a name of 2 to 16 letters or digits.', away: 'You were away for four minutes, so the computer took over your soldier.', rules: 'The server closed the connection because it got too many or broken messages.', late: 'The server did not get an answer in time.', room: 'Something went wrong in this room. It starts over; join again.', restart: 'The server is restarting. Try again in a minute.', lost: 'The connection to the server was lost.', none: 'The server does not answer. It may be busy; try again in a minute.' };
+const WHY = { version: 'The server has a newer version of the game. Reload the page.', password: 'That password is not right.', full: 'This room is full. Try another level, or wait a moment.', name: 'Pick a name of 2 to 16 letters or digits.', away: 'You were away for four minutes, so the computer took over your soldier.', rules: 'The server closed the connection because it got too many or broken messages.', late: 'The server did not get an answer in time.', changed: 'The game on the server has just changed. Press the button again.', room: 'Something went wrong in this room. It starts over; join again.', restart: 'The server is restarting. Try again in a minute.', lost: 'The connection to the server was lost.', none: 'The server does not answer. It may be busy; try again in a minute.' };
 class Link {
   constructor(game, hello) { Object.assign(this, { game, hello, ws: null, open: false, seq: 1, acts: [], out: [], outT: 0, w: new Writer(1200), base: null, late: [], jitter: 0, shift: null, shown: 0, tries: 0, over: false, closed: false, token: null, ping: 0 }); }
   connect() {
     return new Promise((done, fail) => {
       const ws = this.ws = new WebSocket(`wss://${location.host}/play`); let settled = false; ws.binaryType = 'arraybuffer'; this.why = null; const end = why => { if (!settled) { settled = true; fail(why); } };
-      ws.onopen = () => ws.send(JSON.stringify({ t: 'join', version: about.version, ...this.hello, team: this.game.link === this ? this.game.me : this.hello.team, token: this.token }));
+      ws.onopen = () => ws.send(JSON.stringify({ t: 'join', version: about.version, ...this.hello, team: this.game.link === this ? this.game.me : this.hello.team, places: this.game.size, token: this.token }));
       ws.onmessage = e => {
         if (this.ws !== ws) return; if (typeof e.data !== 'string') { if (this.inside) { this.game.read(e.data); if (!settled) { settled = true; done(this.welcome); } } return; }
         const m = JSON.parse(e.data); if (m.t === 'bye') { this.why = m.why; return end(m.why); } if (m.t === 'opening') return lobby.busy('Opening the room…'); this.tell(m);
@@ -28,6 +28,9 @@ class Link {
   }
   tell(m) {
     const g = this.game;
+    if (m.t === 'move') { // an admin has started another game: go there
+      const { ready } = this; this.moved = true; if (link === this) link = null; this.close(); g.end(); players = []; lobby.prefer = m.room; ready?.(); setTimeout(() => { if (LEVELS.some(l => l.id === m.level)) { g.hooks.moved?.(m.level); notice('The admin started a new game'); setTimeout(notice, 3500, ''); } }); return;
+    }
     if (m.t === 'welcome') { this.welcome = m; this.token = m.token; this.open = this.inside = true; this.seq = 1; this.acts = []; this.out = []; this.base = null; this.late = []; this.shift = null; g.begin(this, m); this.over = m.over; if (m.over) waitFor(m.wait); return; } if (!this.inside) return;
     if (m.t === 'say') say(m.text, m.cls); else if (m.t === 'chat') chat.show(m); else if (m.t === 'players') { players = m.list; g.names(m.list.map(p => [p[0], p[1]])); scores.draw(); }
     else if (m.t === 'no') g.hooks.refused?.(m.text); else if (m.t === 'over') this.finish(m); else if (m.t === 'match') { this.over = false; this.out = []; this.acts = []; g.again(); $('again').disabled = false; clearInterval(restT); if (!$('over').hidden) g.hooks.again?.(); this.ready?.(); }
@@ -38,7 +41,7 @@ class Link {
   }
   /** Come back to the same place; the server keeps it for a while. */
   async lost() {
-    const g = this.game; notice('Connection lost. Coming back…'); while (this.tries < AGAIN.length && !this.closed) { await new Promise(r => setTimeout(r, AGAIN[this.tries++])); if (this.closed) return; try { await this.connect(); this.tries = 0; notice(''); if (!this.over) g.hooks.drafted?.('You are back', 'The connection was gone for a moment.'); return; } catch (why) { if (['version', 'password', 'name'].includes(why)) { this.why = why; break; } this.why = why === 'none' ? 'lost' : why; } }
+    const g = this.game; notice('Connection lost. Coming back…'); while (this.tries < AGAIN.length && !this.closed) { await new Promise(r => setTimeout(r, AGAIN[this.tries++])); if (this.closed) return; try { await this.connect(); this.tries = 0; notice(''); if (!this.over) g.hooks.drafted?.('You are back', 'The connection was gone for a moment.'); return; } catch (why) { if (['version', 'password', 'name', 'changed'].includes(why)) { this.why = why; break; } this.why = why === 'none' ? 'lost' : why; } }
     if (!this.closed) { notice(''); lobby.error(WHY[this.why ?? 'lost']); g.hooks.dropped?.(); }
   }
   close() { this.closed = true; this.open = this.inside = false; notice(''); clearInterval(restT); $('again').disabled = false; this.ws?.close(1000); }
@@ -65,14 +68,21 @@ function waitFor(s) { clearInterval(restT); const b = $('again'), until = perfor
 /** The player presses the button on the start card, or wants to go on after a battle. Answers true once there is a battle to deploy into. */
 export async function enlist(game, level, team) {
   $('again').textContent = 'Fight again'; if (!lobby.online) { game.reset(true, team); return true; }
-  if (link?.inside && link.game === game) { if (link.over) await new Promise(r => { link.ready = r; }); return game.link === link; }
+  if (link?.inside && link.game === game) { const l = link; if (l.over) await new Promise(r => { l.ready = r; }); return !l.moved && game.link === l; }
   const name = lobby.name(); if (!name) { lobby.error(WHY.name); return false; } const room = lobby.room(level); if (!room) { lobby.error(WHY.full); return false; }
-  const button = $('play'), text = button.textContent; $('menu').inert = true; button.disabled = true; lobby.error(''); lobby.busy('Joining…'); link = new Link(game, { name, room: room.id, team, password: lobby.password() });
-  try { await link.connect(); if (link.over) await new Promise(r => { link.ready = r; }); document.body.classList.add('linked'); return true; }
-  catch (why) { const l = link; link = null; l.close(); game.end(); if (typeof why !== 'string') console.error(why); game.reset(false); lobby.error(WHY[why] ?? WHY.none); return false; }
+  const button = $('play'), text = button.textContent; $('menu').inert = true; button.disabled = true; lobby.error(''); lobby.busy('Joining…'); const l = link = new Link(game, { name, room: room.id, team, password: lobby.password() });
+  try { await l.connect(); if (l.over) await new Promise(r => { l.ready = r; }); if (l.moved) return false; document.body.classList.add('linked'); return true; }
+  catch (why) { if (l.moved) return false; link = null; l.close(); game.end(); if (typeof why !== 'string') console.error(why); game.reset(false); lobby.error(WHY[why] ?? WHY.none); return false; }
   finally { $('menu').inert = false; button.disabled = false; button.textContent = text; }
 }
 export function leave() { const l = link; link = null; players = []; document.body.classList.remove('linked'); $('again').textContent = 'Fight again'; chat.close(); scores.show(false); if (l) { l.close(); l.game.end(); } lobby.refresh(); }
+
+/** main.js tells what the lobby may ask of it: { changed(), start(), level() }. */
+let host = null; export function attend(h) { host = h; }
+/** Ask the server for its rooms before joining one. */
+export const fresh = () => lobby.online ? lobby.refresh() : null;
+/** Bots, places and tickets of the game on the server, or null when the player plays alone. */
+export const numbers = level => lobby.online ? lobby.numbers(level) : null, admin = () => lobby.admin;
 
 // ---------------------------------------------------------------- the lobby
 const lobby = (() => {
@@ -80,17 +90,38 @@ const lobby = (() => {
   const name = el('input'); name.type = 'text'; name.maxLength = NAME.max; name.autocomplete = 'nickname'; name.spellcheck = false; name.value = keep('lxd-name') ?? ''; const pass = el('input'); pass.type = 'password'; pass.maxLength = 100; pass.autocomplete = 'off';
   const who = el('div', '', el('label', '', 'Your name', name), ...about.password ? [el('label', '', 'Password', pass)] : []); who.id = 'olwho'; const wrong = el('p'); wrong.id = 'olwrong'; wrong.setAttribute('role', 'alert'); wrong.hidden = true;
   $('levels').before(mode, who); $('play').after(wrong); let online = keep('lxd-online') !== '', rooms = [], counts = {}; const KEY = 'lxd-online';
-  function set(v) { online = !!v; keep(KEY, v); document.body.classList.toggle('online', online); for (const o of both) o.b.setAttribute('aria-pressed', o.v === v); error(''); draw(); if (online) refresh(); }
+  function set(v) { online = !!v; keep(KEY, v); document.body.classList.toggle('online', online); for (const o of both) o.b.setAttribute('aria-pressed', o.v === v); error(''); draw(); host?.changed(); if (online) refresh(); }
   function error(text) { wrong.textContent = text; wrong.hidden = !text; }
   function draw() { for (const l of LEVELS) { const mine = rooms.filter(r => r.level === l.id), n = mine.reduce((a, r) => a + r.players, 0), card = $('levels').querySelector(`[value="${l.id}"]`)?.parentElement; if (!card) continue; const c = counts[l.id] ??= card.appendChild(el('small', 'olcount')); c.hidden = !online || !mine.length; c.textContent = n ? `${n} of ${mine.reduce((a, r) => a + r.max, 0)} playing` : 'Nobody here yet'; c.classList.toggle('some', n > 0); } }
-  async function refresh() { if (!online || link || document.hidden) return; try { const r = await fetch('rooms.json', { cache: 'no-store' }), m = await r.json(); rooms = m.rooms; if (m.version !== about.version) error(WHY.version); draw(); } catch { /* the next try is soon */ } }
+  async function refresh() { if (!online || link || document.hidden) return; try { const r = await fetch('rooms.json', { cache: 'no-store' }), m = await r.json(); const was = JSON.stringify(rooms.map(setup)); rooms = m.rooms; if (was !== JSON.stringify(rooms.map(setup))) host?.changed(); if (m.version !== about.version) error(WHY.version); draw(); } catch { /* the next try is soon */ } }
+  const setup = r => [r.id, r.bots, r.places, r.tickets], best = level => rooms.filter(r => r.level === level).sort((a, b) => (b.id === api.prefer) - (a.id === api.prefer) || (a.players >= a.max) - (b.players >= b.max) || b.players - a.players)[0];
+  // The admin: logs in with a password and starts a new game with other numbers, or the same one again. The server checks the password every time.
+  let secret = null; try { secret = sessionStorage.getItem('lxd-admin'); } catch { /* private mode */ }
+  const plain = (text, fn) => { const b = el('button', '', text); b.type = 'button'; b.onclick = fn; return b; }, word = el('input'); word.type = 'password'; word.maxLength = 100; word.autocomplete = 'off'; const ask = el('form'), box = el('div'), all = el('input'); all.type = 'checkbox'; all.checked = true; box.id = 'oladmin';
+  const out = el('div', 'olout', plain('Admin login', () => { entry.hidden = !entry.hidden; if (!entry.hidden) word.focus(); })), entry = el('div', 'olentry', el('label', '', 'Admin password ', word), plain('Log in', login)); entry.hidden = true; out.append(entry);
+  const again = plain('Start new game', () => begin()), inn = el('div', 'olin', el('b', '', 'You are admin. Pick a level, set the numbers, then start.'), el('label', '', all, ' Bring players from other rooms too'), again, plain('Log out', () => { remember(null); })); again.className = 'olnew'; $('setup').after(box); if (about.admin) box.append(out, inn);
+  word.onkeydown = e => { e.stopPropagation(); if (e.key === 'Enter') { e.preventDefault(); login(); } };
+  const restart = plain('Restart this game for everyone', () => begin(link)); restart.className = 'plain'; restart.id = 'olrestart'; $('resume').after(restart);
+  function remember(s) { secret = s; try { if (s === null) sessionStorage.removeItem('lxd-admin'); else sessionStorage.setItem('lxd-admin', s); } catch { /* private mode */ } show(); host?.changed(); }
+  function show() { out.hidden = secret !== null; inn.hidden = restart.hidden = secret === null; }
+  async function tell(what) { let code = 0; try { code = (await fetch('admin', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(what) })).status; } catch { /* no answer */ } return code; }
+  const fault = code => code === 403 ? 'That admin password is not right.' : code === 429 ? 'Too many tries. Wait a few minutes.' : code === 400 ? 'The server does not accept these numbers.' : WHY.none;
+  async function login() { const s = word.value; if (!s) return; const code = await tell({ password: s }); if (code !== 200) { error(fault(code)); word.select(); return; } word.value = ''; entry.hidden = true; error(''); remember(s); }
+  /** now: the line of a battle that should start again as it is; without it the card says what to play. */
+  async function begin(now) {
+    const level = host.level(), room = now ? rooms.find(r => r.id === now.hello.room) : best(level); if (!now && !($('bots').reportValidity() && $('tickets').reportValidity()) || !room) return; if (!now && !api.name()) return error(WHY.name);
+    again.disabled = restart.disabled = true; const code = await tell({ password: secret, room: room.id, bots: now ? room.bots : +$('bots').value, tickets: now ? room.tickets : +$('tickets').value, all: !now && all.checked }); again.disabled = restart.disabled = false;
+    if (code === 200) { error(''); if (!now) { api.prefer = room.id; host.start(); } return; } if (code === 403) remember(null); error(fault(code)); if (now) { notice(fault(code)); setTimeout(notice, 3500, ''); }
+  }
+  show();
   for (const [k, text] of [['Tab', 'List of players'], ...about.chat ? [['T', 'Write to everyone']] : []]) $('menu').querySelector('dl').append(el('div', 'olkey', el('dt', '', k), el('dd', '', text)));
   setInterval(refresh, 5000); name.onchange = () => keep('lxd-name', name.value.trim()); name.onkeydown = pass.onkeydown = e => e.stopPropagation(); queueMicrotask(() => set(online ? '1' : ''));
-  return {
+  const api = {
+    prefer: null, get admin() { return secret !== null; }, numbers: level => { const r = best(level), { size = 12, tickets } = LEVELS.find(l => l.id === level); return r ? { bots: r.bots, places: r.places, tickets: r.tickets } : { bots: size, places: size, tickets }; },
     get online() { return online; }, error, refresh, password: () => pass.value, name: () => { const s = name.value.replace(/\s+/g, ' ').trim(); if ([...s].length < NAME.min) { name.focus(); return null; } keep('lxd-name', s); return s; }, busy: text => { $('play').textContent = text; }, waiting: n => { if (!$('menu').hidden) $('play').textContent = `The next battle starts in ${n}`; },
     /** The fullest room of a level that still has a place. */
-    room: level => rooms.filter(r => r.level === level && r.players < r.max).sort((a, b) => b.players - a.players)[0] ?? (rooms.length ? null : { id: level }),
-  };
+    room: level => rooms.filter(r => r.level === level && r.players < r.max).sort((a, b) => (b.id === api.prefer) - (a.id === api.prefer) || b.players - a.players)[0] ?? (rooms.length ? null : { id: level }),
+  }; return api;
 })();
 
 // ---------------------------------------------------------------- over the picture

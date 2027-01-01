@@ -11,7 +11,9 @@
     The server must already have Docker with the compose plugin, and -User must be allowed to use it and to write to -RemoteDirectory.
 
     Where to: -HostName, -Port and -User, or the same as host, port and user in tools/deploy.local.json. Copy
-    tools/deploy.example.json for that; git ignores the local file. No password belongs in there.
+    tools/deploy.example.json for that; git ignores the local file. The SSH password does not belong in there.
+    adminPassword in that file is what players type in the menu to become admin (LXD_ADMIN_PASSWORD); without it, the one in
+    the .env of the server stays.
 
     The SSH password is asked once and kept in Windows Credential Manager for -RememberDays days; after that, or when the
     server rejects it, it is asked again. -ForgetPassword removes it. Where nobody can type, put it in the environment
@@ -48,6 +50,7 @@ if (Test-Path $ConfigFile) {
     if (-not $HostName) { $HostName = $config.host }
     if (-not $Port) { $Port = $config.port }
     if (-not $User) { $User = $config.user }
+    $adminPassword = [string]$config.adminPassword
 }
 if (-not $Port) { $Port = 22 }
 if (-not $HostName -or -not $User) { throw "Where to? Copy tools/deploy.example.json to tools/deploy.local.json and fill it in, or pass -HostName and -User." }
@@ -55,6 +58,7 @@ if (-not $HostName -or -not $User) { throw "Where to? Copy tools/deploy.example.
 if ($HostName -notmatch '^[A-Za-z0-9][A-Za-z0-9.-]*$') { throw "Not a host name or IPv4 address: $HostName" }
 if ($User -notmatch '^[A-Za-z_][A-Za-z0-9_-]*$') { throw "Not a user name: $User" }
 if ($RemoteDirectory -notmatch '^(/[A-Za-z0-9_][A-Za-z0-9._-]*){2,}$') { throw "-RemoteDirectory must be a full path at least two levels deep, such as /opt/LazienkaXD." }
+if ($adminPassword -and $adminPassword -notmatch '^[A-Za-z0-9_.-]{1,100}$') { throw "adminPassword may hold only letters, digits, and _ . -" }
 $credentialTarget = "LazienkaXD deploy: $User@${HostName}:$Port"
 
 #region Windows Credential Manager (generic credentials; the expiry date is kept in the comment)
@@ -235,6 +239,7 @@ try {
     scp -q -P $Port @sshOptions $package "${target}:$remotePackage"
     if ($LASTEXITCODE -ne 0) { throw "Uploading the package failed." }
 
+    $setAdmin = if ($adminPassword) { "sed -i '/^LXD_ADMIN_PASSWORD=/d' .env; echo 'LXD_ADMIN_PASSWORD=$adminPassword' >> .env" } else { ":" }
     $deploy = @"
 set -euo pipefail
 trap 'rm -f "$remotePackage"' EXIT
@@ -250,6 +255,7 @@ chmod 600 .env
 [ -z "`$(tail -c1 .env)" ] || echo >> .env
 sed -i '/^LXD_PORT=/d' .env
 echo 'LXD_PORT=$WebPort' >> .env
+$setAdmin
 names=`$(sed -n 's/^LXD_HOST_NAMES=//p' .env | tail -1)
 case ",`$names," in *',$HostName,'*) ;; *) sed -i '/^LXD_HOST_NAMES=/d' .env; echo "LXD_HOST_NAMES=`${names:+`$names,}$HostName" >> .env ;; esac
 image=`$(docker compose config --images)

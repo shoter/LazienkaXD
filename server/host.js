@@ -70,7 +70,7 @@ export class Host extends Game {
   // ---------------------------------------------------------------- players
   /** A player takes the place of a computer soldier: a fallen one, or else one with no enemy in view. */
   seat(c, team) {
-    const free = this.soldiers.filter(s => s.team === team && !s.extra && !s.who); if (!free.length) return false;
+    const open = this.soldiers.filter(s => s.team === team && !s.extra && !s.who), bots = open.filter(s => s.i < this.bots), free = bots.length ? bots : open; if (!free.length) return false;
     const s = free.find(s => !s.alive) ?? free.find(s => !s.target) ?? free[0]; if (s.alive) { this.journal.emit(s.pos.x, s.pos.y + 1, s.pos.z, 8, TEAMS[team].flag, 5, .1, .9); s.alive = false; }
     c.s = s; this.enrol(c); return true;
   }
@@ -79,7 +79,7 @@ export class Host extends Game {
   release(c) {
     const s = c.s; if (!s) return; c.kills = s.kills; c.deaths = s.deaths; this.follow(c, false);
     if (s.vehicle) { const v = s.vehicle; if (!this.as(c, () => this.fleet.leave())) { v.driver = null; v.crew = 'ai'; s.vehicle = null; s.alive = false; s.deadT = 9; } }
-    s.isPlayer = false; s.who = null; s.name = s.bot.name; s.bot = null; s.fixing = false; s.kind = arms(s.role)[0]; s.m.setKind(s.kind); s.target = s.goal = s.job = null; s.think = 0; c.s = null;
+    s.isPlayer = false; s.who = null; s.name = s.bot.name; s.bot = null; s.fixing = false; s.kind = arms(s.role)[0]; s.m.setKind(s.kind); s.target = s.goal = s.job = null; s.think = 0; c.s = null; if (this.benched(s)) this.bench(s);
   }
   join(c, team) { if (!this.seat(c, team)) return false; this.clients.add(c); return true; }
   leave(c) { this.release(c); this.clients.delete(c); }

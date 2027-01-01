@@ -24,9 +24,10 @@ Without Docker, with Node 24: `cd server`, `npm ci`, `node main.js`, then https:
 
 - **One port, HTTPS only** (22138). The certificate is self-signed and made at the first start, so browsers warn once: choose "Advanced" and go on. It stays in the data volume and is renewed a month before it runs out.
 - **Settings** go into a file `.env` next to `compose.yaml`; `.env.example` lists them: port, host names for the certificate, a password to join, rooms, limits, chat.
+- **Admin:** set `LXD_ADMIN_PASSWORD` (or `adminPassword` in `tools/deploy.local.json`). Whoever logs in with it in the menu can start a new game with another level, number of bots and number of tickets; everybody in the room comes along, and if wanted the players of the other rooms too. The pause menu then also restarts the game as it is. The numbers stay until the admin changes them or the server restarts.
 - **Deploy to a server** that has Docker: copy `tools/deploy.example.json` to `tools/deploy.local.json`, fill in host, SSH port and user, then run `./tools/Deploy.ps1` in PowerShell 7. The same command updates it later. It asks for the SSH password once and keeps it in Windows Credential Manager for a week. Git ignores the local file. Open the port in the server's firewall if it has one.
 - **Limits:** 16 players in a room, 64 on the server and 16 from one address; `.env` changes them. The difficulty cannot be chosen there. Whoever does nothing for four minutes loses the place.
-- **Needs** about 450 MB of memory and a fifth of a fast processor core for a full room on the whole floor; a room that nobody is in costs no processor time and is closed after five minutes. A player gets about 10 KB a second.
+- **Needs** about 450 MB of memory and a fifth of a fast processor core for a full room on the whole floor; a room that nobody is in costs no processor time and is closed after one minute. A player gets about 10 KB a second.
 - **Keys** besides the usual ones: hold Tab for the list of players, T to write to everyone.
 
 `DESIGN.md` explains how server and client work together.
@@ -38,6 +39,8 @@ Without Docker, with Node 24: `cd server`, `npm ci`, `node main.js`, then https:
 | Bathroom, built from the dimensions of the original 3D leak model | Cardboard ramps to the bathtub and the washing machine | Puddles that slow you down and spread as the leak gets worse |
 | Attic room | Ramps and rulers to the sofa, the television table and the desk; there is room to fight under the furniture too | A robot vacuum that crosses the open floor |
 | Whole floor | Ramps and rulers to the beds, the sofa, the low table, the weight bench and the shower; three cable holes between rooms | Four armies: green, tan, blue and red, each starting in a room of its own; most ways lead through the hall; war factories, airports and lanes wide enough for a tank |
+
+The start card also sets how many bots fill each army (1 to 50, players take the place of bots) and how many tickets, which are reinforcements, each army has. The browser remembers them for each level. The levels are balanced for the usual numbers.
 
 Pick one on the start card, with the mouse or with the arrow keys and Enter. The bathroom and the attic have five flags, the floor twenty. Only the picked level is downloaded and built.
 

@@ -7,7 +7,6 @@ import { TINY } from './craft.js';
 const SOFA = .41, TV = .576, CABINET = .785, DESK = .77, TABLE = .409; // heights of the tops
 
 export const LAYOUT = {
-  tickets: 280,
   farsight: .4, push: 30, // AI: distance puts them off half as much as usual, and every 30 s or so each side storms one flag
   points: [
     { id: 'A', name: 'TV table', x: -.17, z: 1.66, y: TV, owner: 0, quiet: true },

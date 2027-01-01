@@ -37,7 +37,9 @@ JSON for rare things: join, deploy, chat, welcome, list of players, end and star
 
 ## Rooms
 
-A room opens when the first player joins (0.2 to 6 s), stands still when the last one leaves, and closes after five minutes. A player takes over a fallen computer soldier if there is one. After a lost connection the client tries again for about 30 s; the server remembers army and score for 45 s. An army that is out hands its players to the side with the fewest. Four minutes without any input free the place.
+A room opens when the first player joins (0.2 to 6 s), stands still when the last one leaves, and closes after one minute, which gives its memory back. A player takes over a fallen computer soldier if there is one. After a lost connection the client tries again for about 30 s; the server remembers army and score for 45 s. An army that is out hands its players to the side with the fewest. Four minutes without any input free the place.
+
+An admin's new game (`POST /admin` with the password, a room, bots and tickets) closes the thread of the room and opens another. Its players get `move` and join again by themselves, because the number of places decides how soldiers are numbered. Bots fill an army up to the number set; places beyond that (`benched` in `js/game.js`) stay empty until a player takes them. A client that joins with another number of places than the room has is told to ask again.
 
 ## Protection
 

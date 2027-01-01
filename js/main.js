@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { RoomEnvironment } from '../vendor/addons/RoomEnvironment.js';
 import { S } from './kit.js';
-import { LEVELS } from './levels/index.js';
+import { LEVELS, BOTS, TICKETS } from './levels/index.js';
 import { buildStage, fetchLevel } from './stage.js';
 import { CLASSES, WEAPONS, KIT, SELF, FIX, arms } from './classes.js';
 import { Game, DIFF, SQUADS } from './game.js';
@@ -70,7 +70,7 @@ const hooks = {
     if (state === 'menu') return; const r = el('div', by?.isPlayer || v.driver ? 'mine' : ''), a = el('b', teamOf(by?.team ?? v.team).key, by?.name ?? ''), b = el('b', teamOf(v.team).key, v.name), m = el('i', '', 'destroyed'); r.append(...by ? [a, m, b] : [b, m]); line('feed', 5, r, 5000);
     if (by?.isPlayer) { play('kill', 1); killT = .5; say(`${v.spec.label} destroyed: the ${TEAMS[v.team].name} army loses ${v.spec.cost}`); } else if (v.team === game.me && (v.driver || live())) say(`We lost a ${v.spec.noun}: ${v.spec.cost} reinforcements`);
   },
-  spawned(s) { yaw = s.yaw - Math.PI; pitch = -.06; }, arrived: ride => arrive(ride), refused: text => deploy.note(text), again: () => start(), dropped: () => leave(),
+  spawned(s) { yaw = s.yaw - Math.PI; pitch = -.06; }, arrived: ride => arrive(ride), refused: text => deploy.note(text), again: () => start(), dropped: () => leave(), moved: to => { leave(); choosePlace(to); start(); },
   drafted(title, text) { pl = game.player; takeSides(); deploy.attach(game, chart); opening = false; choose(title, text); },
   over(win) { const g = game; setTimeout(() => { if (g === game) finish(win); }, 1200); },
 };
@@ -200,7 +200,7 @@ function drawArrows() { if (!arrows) return; let n = 0; if (live()) for (const s
 // ---------------------------------------------------------------- screens
 function show(name) { for (const s of ['menu', 'pause', 'over', 'deploy']) $(s).hidden = s !== name; $('hud').hidden = !!name && name !== 'pause' && name !== 'deploy'; document.body.classList.toggle('playing', !name); document.body.classList.toggle('choosing', name === 'deploy' || name === 'pause' && back === 'deploy'); }
 async function start() {
-  initAudio(); clearTimeout(pickT); if (!await loadLevel(picked) || live()) return;
+  initAudio(); clearTimeout(pickT); await net?.fresh(); if (!await loadLevel(picked) || live()) return; const { bots, tickets } = numbers(picked); game.bots = bots; game.startTickets = tickets;
   game.diff = DIFF[diffName]; $('feed').replaceChildren(); $('log').replaceChildren(); if (!net) game.reset(true, side()); else if (!await net.enlist(game, picked, side())) return; pl = game.player; takeSides(); keys.clear(); firing = clicked = aiming = false; hands.reset(); hurtT = shake = 0; back = 'play'; deploy.attach(game, chart); opening = true;
   choose('Where do we start?', game.teams > 2 ? 'Hold more flags than the others. The last army standing wins.' : fill('Hold the flags and drain the {foe} army’s reinforcements.', game.me));
 }
@@ -218,7 +218,7 @@ function finish(win) {
   state = 'over'; back = 'play'; if (locked()) document.exitPointerLock(); $('scope').hidden = true; show('over'); [$('result').textContent, $('resline').textContent] = world.level.text[win ? 'win' : 'lose'].map(s => fill(s, game.me)); play(win ? 'good' : 'bad');
   $('standing').hidden = game.teams < 3; const rank = [...game.sides].sort((a, b) => game.outAt[b] - game.outAt[a] || game.tickets[b] - game.tickets[a] || game.own[b] - game.own[a]), clockOf = t => `${t / 60 | 0}:${String(t % 60 | 0).padStart(2, '0')}`;
   $('standing').replaceChildren(...rank.map(t => { const badge = el('span', 'emblem'); badge.dataset.s = TEAMS[t].shape; return el('li', TEAMS[t].key + (t === game.me ? ' me' : ''), badge, el('b', '', TEAMS[t].name), el('span', '', game.live[t] ? `${game.tickets[t]} left, ${game.own[t]} ${game.own[t] === 1 ? 'flag' : 'flags'}` : `out after ${clockOf(game.outAt[t])}`)); }));
-  const top = game.soldiers.filter(s => !s.extra).sort((a, b) => b.kills - a.kills || a.deaths - b.deaths), rows = top.slice(0, 6); if (!rows.includes(pl)) rows.push(pl);
+  const top = game.soldiers.filter(s => !s.extra && (s.i < game.bots || s.isPlayer || game.people?.has(s.nid))).sort((a, b) => b.kills - a.kills || a.deaths - b.deaths), rows = top.slice(0, 6); if (!rows.includes(pl)) rows.push(pl);
   $('score').replaceChildren(...rows.map(s => { const r = document.createElement('tr'); r.className = TEAMS[s.team].key + (s.isPlayer ? ' me' : ''); for (const v of [top.indexOf(s) + 1, s.name, s.kills, s.deaths]) { const c = document.createElement('td'); c.textContent = v; r.append(c); } return r; }));
 }
 $('menu').onsubmit = e => { e.preventDefault(); start(); };
@@ -238,6 +238,14 @@ for (const l of LEVELS) {
   i.onchange = () => pick(l.id); e.append(i, c, n, t); $('levels').append(e);
 }
 function pick(id) { picked = id; try { localStorage.setItem('lxd-level', id); } catch { /* private mode */ } describe(); clearTimeout(pickT); pickT = setTimeout(() => loadLevel(id), 180); } // arrow keys can run through the cards
+const choosePlace = id => { picked = id; const i = $('levels').querySelector(`[value="${id}"]`); if (i) i.checked = true; describe(); };
+/** Numbers for a match: the player's own for each level, the usual ones, or those of the server. places: soldiers in each army at most. */
+let own = {}; try { own = JSON.parse(localStorage.getItem('lxd-numbers')) ?? {}; } catch { /* private mode, or something else in there */ }
+const sound = (v, { min, max }, usual) => Number.isInteger(v) && v >= min && v <= max ? v : usual, usual = id => { const { size = 12, tickets } = LEVELS.find(l => l.id === id); return { bots: size, tickets }; };
+function numbers(id) { const u = usual(id), there = net?.numbers(id); if (there) return there; const bots = sound(own[id]?.bots, BOTS, u.bots); return { bots, places: bots, tickets: sound(own[id]?.tickets, TICKETS, u.tickets) }; }
+function setNumbers(v) { if (!net?.numbers(picked)) { if (v) own[picked] = v; else delete own[picked]; try { localStorage.setItem('lxd-numbers', JSON.stringify(own)); } catch { /* private mode */ } } }
+for (const k of ['bots', 'tickets']) { $(k).onkeydown = e => e.stopPropagation(); $(k).onchange = () => { if (!$('bots').checkValidity() || !$('tickets').checkValidity()) return; setNumbers({ bots: +$('bots').value, tickets: +$('tickets').value }); if (!net?.numbers(picked)) describe(); }; }
+$('usual').onclick = () => { setNumbers(null); describe(); const u = usual(picked); $('bots').value = u.bots; $('tickets').value = u.tickets; };
 /** The army asked for. It is remembered even where a level does without it; there the player is with green. */
 let army = 0; try { army = Math.max(0, TEAMS.findIndex(t => t.key === localStorage.getItem('lxd-team'))); } catch { /* private mode */ }
 const card = () => LEVELS.find(l => l.id === picked), side = () => army < (card().sides ?? 2) ? army : 0;
@@ -246,17 +254,18 @@ const chips = TEAMS.map((t, i) => {
   r.onclick = () => { army = i; try { localStorage.setItem('lxd-team', t.key); } catch { /* private mode */ } describe(); }; return { e, r, room };
 }), missing = el('p', ''); missing.setAttribute('role', 'status'); $('teams').append(...chips.map(c => c.e), missing);
 function describe() {
-  const { hint, sides = 2, size = 12, homes } = card(), me = side(); chips.forEach(({ e, r, room }, i) => { e.hidden = r.disabled = i >= sides; r.checked = i === me; room.textContent = homes?.[i] ?? ''; });
+  const { hint, sides = 2, homes } = card(), me = side(), n = numbers(picked), size = n.bots, there = !!net?.numbers(picked);
+  $('bots').value = n.bots; $('tickets').value = n.tickets; Object.assign($('bots'), { min: there ? 0 : BOTS.min, max: BOTS.max }); Object.assign($('tickets'), TICKETS); $('setup').hidden = $('setup').disabled = there && !net.admin(); chips.forEach(({ e, r, room }, i) => { e.hidden = r.disabled = i >= sides; r.checked = i === me; room.textContent = homes?.[i] ?? ''; });
   missing.hidden = army === me; missing.textContent = `No ${TEAMS[army].name} army in this level. You are with ${TEAMS[me].name}.`; $('play').dataset.team = TEAMS[me].key; if (!$('play').disabled) busy(false);
   $('hint').textContent = hint; $('evk').hidden = !card().vehicles; $('count').textContent = sides > 2 ? `${sides * size} plastic soldiers in ${['', '', '', 'three', 'four'][sides]} armies. Pick a place to fight over.` : `${sides * size} plastic soldiers. Pick a place to fight over.`;
   $('rule').textContent = sides > 2 ? 'Stand by a flag to capture it. Every melted soldier costs a reinforcement, every side with fewer flags than the leader keeps losing more, and a side with none left is out.' : 'Stand by a flag to capture it. The side holding fewer flags loses reinforcements, and so does every melted soldier.';
 }
 /** Make this the loaded level. Resolves to false when it failed or another level was asked for meanwhile. */
 async function loadLevel(id) {
-  const n = ++wanted; $('trouble').hidden = true; if (world?.level.id === id) { busy(false); return true; }
+  const n = ++wanted; $('trouble').hidden = true; const want = numbers(id); if (world?.level.id === id && game.size === want.places) { busy(false); return true; }
   busy(true);
   try {
-    const level = await fetchLevel(id); await new Promise(r => setTimeout(r, 30)); // let the button repaint before the build blocks the page
+    const level = { ...await fetchLevel(id), teamSize: want.places }; await new Promise(r => setTimeout(r, 30)); // let the button repaint before the build blocks the page
     if (n !== wanted) return false;
     const going = () => n === wanted; unload(); const w = await buildStage(level, environment, async done => { $('play').textContent = `Setting up the rooms… ${Math.round(done * 90)}%`; await new Promise(r => setTimeout(r)); return n === wanted; }); if (!w) return false; field = w.field; fx = new FX(w.scene, field, (level.teams ?? 2) * (level.teamSize ?? 12) > 60); game = new (net?.Mirror ?? Game)(w.scene, w, fx, hooks); hands = new (net?.Hands ?? Control)(game, { play, kick(w) { shake = Math.max(shake, w.recoil * 5); } }); if (game.crowd) fx.skip = (x, z) => w.plan && !w.plan.shows(x, z) || Math.hypot(x - camera.position.x, z - camera.position.z) > 110; fed = 0; pl = game.player; w.shadow.only = game.ranks.shades; renderer.toneMappingExposure = level.lighting.exposure; camera.far = (level.far ?? 11) * S; camera.updateProjectionMatrix();
     drops = w.drips.map((l, i) => { const m = new THREE.Mesh(dropGeo, dropMat); m.visible = false; w.scene.add(m); return { l, m, wait: 1 + i * .7, v: 0 }; });
@@ -309,7 +318,7 @@ function freeCam(o) {
   if (!o) { free = null; return; } const c = new THREE.PerspectiveCamera(); c.position.set(...o.position).multiplyScalar(S);
   if (o.quaternion) c.quaternion.set(...o.quaternion).normalize(); else c.lookAt(V(...o.lookAt).multiplyScalar(S)); free = { position: c.position, quaternion: c.quaternion, fov: o.fov ?? 60 };
 }
-describe(); show('menu'); $('boot').remove(); requestAnimationFrame(frame); loadLevel(picked);
+describe(); show('menu'); net?.attend({ changed: describe, start, level: () => picked }); $('boot').remove(); requestAnimationFrame(frame); loadLevel(picked);
 if (new URLSearchParams(location.search).has('debug')) window.__game = {
   get game() { return game; }, get world() { return world; }, get scene() { return world?.scene; }, get field() { return field; }, get state() { return state; }, set state(v) { state = v; }, get wanted() { return picked; },
   camera, keys, renderer, quality, S, deploy, draw() { view(camera); paint(camera); }, get side() { return side(); },

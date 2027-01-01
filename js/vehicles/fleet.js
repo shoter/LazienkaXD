@@ -72,7 +72,7 @@ export class Fleet {
     for (const y of this.yards) {
       if (!ride) y.model.visible = true; // cockpit.clear() may have hidden it
       this.stir(y, dt);
-      if (y.owner < 0 || !this.g.live[y.owner] || (y.timer -= dt) > 0) continue; const kinds = this.wanted(y); if (!kinds.length) { y.timer = 5; continue; }
+      if (y.owner < 0 || !this.g.bots || !this.g.live[y.owner] || (y.timer -= dt) > 0) continue; const kinds = this.wanted(y); if (!kinds.length) { y.timer = 5; continue; }
       const kind = pick(kinds), at = this.gate(y, kind, 5); if (!at || this.specs[kind].plane && this.list.some(v => v.pos.distanceTo(tmp.set(at.x, at.y, at.z)) < 9)) { y.timer = 1.5; continue; } // something stands in the way: soon again
       y.timer = this.def.interval; this.roll(y, this.make(kind, y.owner, at)); this.g.hooks.built?.(y, kind);
     }
@@ -196,7 +196,7 @@ export class Fleet {
     const g = this.g; this.produce(dt); let near = null, nd = 40;
     for (const v of [...this.list]) {
       if (!v.alive) continue; v.squadT = Math.max(0, v.squadT - dt); v.due = v.squadT > 0 ? 0 : v.due + dt; v.gapT = Math.max(0, (v.gapT ?? 0) - dt); if (v.spec.bombs && v.bombs < v.spec.bombs.count && (v.bombT -= dt) <= 0) { v.bombs++; v.bombT = v.spec.bombs.refill; } if (v.drop) this.release(v, dt); for (const q of v.guns) q.wait -= dt; v.kick = Math.max(0, (v.kick ?? 0) - dt * 5);
-      if (!v.crew && (v.idle += dt) > this.def.idle) v.crew = 'ai';
+      if (!v.crew && this.g.bots && (v.idle += dt) > this.def.idle) v.crew = 'ai';
       if (v.plane) this.air.update(v, dt); else this.ground.update(v, dt); if (!v.alive) continue; if (v.driver) v.driver.pos.copy(v.pos); if (!v.plane && !v.out) this.shove(v, dt); this.pose(v, dt);
       if (v.hp < v.spec.hp * .4 && Math.random() < dt * 9) g.fx.emit(v.pos.x, v.pos.y + v.spec.h * .8, v.pos.z, 1, 0x4c4a46, 1, .3, 1, 1, -4);
       if (v.crew) { const d = v.pos.distanceTo(g.listener); if (d < nd) { nd = d; near = v; } }

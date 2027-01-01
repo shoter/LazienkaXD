@@ -32,12 +32,12 @@ class MirrorFleet extends Fleet {
 }
 
 export class Mirror extends Game {
-  constructor(scene, world, fx, hooks) { super(scene, world.Fleet ? Object.assign(world, { Fleet: MirrorFleet }) : world, fx, hooks); this.link = null; this.levelTickets = this.startTickets; }
+  constructor(scene, world, fx, hooks) { super(scene, world.Fleet ? Object.assign(world, { Fleet: MirrorFleet }) : world, fx, hooks); this.link = null; this.levelTickets = this.startTickets; this.levelBots = this.bots; }
 
   // ---------------------------------------------------------------- entering and leaving the server's battle
   /** hello: { id, team, tickets } from the server. */
   begin(link, hello) {
-    this.link = null; super.reset(false, hello.team); this.link = link; this.startTickets = hello.tickets || this.levelTickets; this.tickets.fill(this.startTickets); this.mute = false; this.first = true; this.queue = []; this.sounds = []; this.styles = []; this.rides = new Map(); this.men = new Map(); this.pending = []; this.done = null; this.fix = null; this.clock = null; this.told = null;
+    this.link = null; this.bots = hello.bots; super.reset(false, hello.team); this.link = link; this.startTickets = hello.tickets || this.levelTickets; this.tickets.fill(this.startTickets); this.mute = false; this.first = true; this.queue = []; this.sounds = []; this.styles = []; this.rides = new Map(); this.men = new Map(); this.pending = []; this.done = null; this.fix = null; this.clock = null; this.told = null;
     this.soldiers.forEach((s, i) => { s.nid = i; s.bot = s.name; this.enrol(s); }); this.take(hello.id, hello.team);
   }
   enrol(s) { s.f = [0, 0, 0, 0, 0, 0]; s.past = []; s.alive = false; s.deadT = 99; s.hp = 100; s.fall = 0; s.fallDir = -1; s.target = s.goal = s.job = null; s.m.root.visible = false; this.men.set(s.nid, s); }
@@ -46,8 +46,8 @@ export class Mirror extends Game {
     const old = this.player; if (old) { old.isPlayer = false; old.name = old.bot ?? old.name; } const s = this.player = this.soldiers[id]; this.me = team; s.isPlayer = true; s.m.aim = s.m.work = undefined; s.name = 'You'; s.alive = false; s.deadT = 99; s.m.root.visible = false; s.past = []; s.ammo = null; s.weapon = s.kind; s.nades = 0; s.reloadT = s.healT = s.downT = 0; s.vehicle = s.chute = null; this.squad = false; this.pending = []; this.fix = null; this.done = null; this.told = null;
   }
   /** The next match on the same line. What was sent before still counts, so the numbers stay. */
-  again() { const { link, me } = this, id = this.player.nid, numbers = new Map(this.soldiers.map(s => [s.nid, s.f])), { sounds, styles } = this; this.begin(link, { id, team: me, tickets: this.startTickets }); this.sounds = sounds; this.styles = styles; for (const s of this.soldiers) s.f = numbers.get(s.nid) ?? s.f; }
-  end() { if (!this.link) return; this.link = null; this.startTickets = this.levelTickets; for (const s of this.soldiers) { s.follow = false; s.spot = -9; if (s.vehicle === AWAY) s.vehicle = null; if (s.bot) s.name = s.bot; } }
+  again() { const { link, me } = this, id = this.player.nid, numbers = new Map(this.soldiers.map(s => [s.nid, s.f])), { sounds, styles } = this; this.begin(link, { id, team: me, tickets: this.startTickets, bots: this.bots }); this.sounds = sounds; this.styles = styles; for (const s of this.soldiers) s.f = numbers.get(s.nid) ?? s.f; }
+  end() { if (!this.link) return; this.link = null; this.startTickets = this.levelTickets; this.bots = this.levelBots; this.people = null; for (const s of this.soldiers) { s.follow = false; s.spot = -9; if (s.vehicle === AWAY) s.vehicle = null; if (s.bot) s.name = s.bot; } }
   /** list: [number, name] of everyone who plays. */
   names(list) { const by = new Map(list); this.people = by; this.soldiers.forEach(s => { if (!s.extra && !s.isPlayer && s.bot) s.name = by.get(s.nid) ?? s.bot; }); }
 
