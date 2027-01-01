@@ -8,7 +8,7 @@ const YAWS = [0, .3, -.3, .65, -.65, 1.05, -1.05, 1.6, -1.6, 2.3, -2.3, 3.1];
 
 export class Air {
   constructor(fleet) { this.f = fleet; }
-  start(v) { v.state = 'roll'; v.t = 0; v.goal = null; v.goalT = 0; v.hitT = 0; v.wantYaw = v.yaw; v.wantPitch = 0; v.avoidT = 0; v.awayT = 0; v.goY = CRUISE; }
+  start(v) { v.state = 'roll'; v.from = v.pos.y; v.t = 0; v.goal = null; v.goalT = 0; v.hitT = 0; v.wantYaw = v.yaw; v.wantPitch = 0; v.avoidT = 0; v.awayT = 0; v.goY = CRUISE; }
   /** Free way ahead for the whole width of the plane. */
   way(v, yaw, pitch, far) { const f = this.f.g.field, c = Math.cos(pitch); d0.set(Math.sin(yaw) * c, Math.sin(pitch), Math.cos(yaw) * c); let r = far; const w = v.spec.w * .85; for (const k of [0, 1, -1]) { o0.set(v.pos.x + Math.cos(yaw) * w * k, v.pos.y + 1, v.pos.z - Math.sin(yaw) * w * k); r = Math.min(r, f.ray(o0, d0, r, .8)); if (r < 1.5) break; } return r; }
   fits(v, x, y, z, yaw) { const f = this.f.g.field, sn = Math.sin(yaw), cs = Math.cos(yaw), { w, l } = v.spec; for (const [a, b] of [[0, 1], [0, -1], [1, .1], [-1, .1], [.5, .1], [-.5, .1], [0, 0]]) if (f.solid(x + cs * w * a + sn * l * b, y + 1, z - sn * w * a + cs * l * b)) return false; return !f.solid(x, y + .1, z) && !f.solid(x, y + 2, z); }
@@ -42,7 +42,7 @@ export class Air {
   update(v, dt) {
     v.t += dt;
     if (v.state === 'roll') { v.speed = Math.min(v.spec.speed * .8, v.speed + 13 * dt); const d = v.speed * dt; v.vel.set(Math.sin(v.yaw), 0, Math.cos(v.yaw)).multiplyScalar(v.speed); const x = v.pos.x + v.vel.x * dt, z = v.pos.z + v.vel.z * dt; if (this.fits(v, x, v.pos.y + .3, z, v.yaw)) { v.pos.x = x; v.pos.z = z; } v.rolled = (v.rolled ?? 0) + d; if (v.rolled > 8.5 || v.t > 1.6) { v.state = 'climb'; v.wantYaw = v.yaw; } return; }
-    if (v.driver) { if (v.pos.y > 14 || v.t > 5) v.state = 'fly'; return; }
+    if (v.driver) { if (v.pos.y > Math.max(14, (v.from ?? 0) + 9) || v.t > 5) v.state = 'fly'; return; }
     v.avoidT -= dt; if ((v.think -= dt) <= 0) { v.think = rand(.25, .4); this.plan(v); }
     if (v.avoidT <= 0) { v.avoidT = .1; const [y, p] = this.course(v), [a, b] = this.avoid(v, y, p); v.wantYaw = a; v.wantPitch = b; v.sharp = Math.abs(turnTo(v.yaw, a)) > .7; }
     this.fly(v, v.wantYaw, v.wantPitch, v.state === 'climb' ? .8 : v.sharp ? .7 : 1, dt); this.shoot(v, dt);

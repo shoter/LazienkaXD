@@ -31,10 +31,10 @@ export class Cockpit {
     const up = fd.ray(pivot, back.set(0, 1, 0), h + .4, .15); pivot.y += Math.max(0, Math.min(h, up - .4)); back.copy(aimDir).negate(); const far = d * (zoom ? .8 : 1), r = fd.ray(pivot, back, far + .5, .15); out.copy(pivot).addScaledVector(back, Math.max(0, Math.min(far, r - .5)));
     for (const [x, z] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { back.set(x, 0, z); out.addScaledVector(back, fd.ray(out, back, .25, .05) - .25); } const low = fd.heightNear(out.x, out.z, out.y) + .35; if (low > out.y && low - out.y < 1.2) out.y = low; this.clear(v, out); return pivot;
   }
-  /** Buildings that stand between the camera and the vehicle, or under the camera, are not drawn: otherwise a new vehicle starts behind the roof of its factory. */
+  /** Buildings that stand between the camera and the vehicle, or under the camera, are not drawn: otherwise a new vehicle starts behind the roof of its factory. A plane keeps its strip in sight. */
   clear(v, eye) {
     for (const y of this.f.yards) {
-      const sn = Math.sin(y.yaw), cs = Math.cos(y.yaw), [w, h, l] = y.size; let hide = false; if (Math.hypot(eye.x - y.x, eye.z - y.z) < 24) for (let i = 0; i <= 10 && !hide; i++) { const t = i / 10, x = eye.x + (v.pos.x - eye.x) * t - y.x, z = eye.z + (v.pos.z - eye.z) * t - y.z, up = eye.y + (v.pos.y + 1 - eye.y) * t - y.y; hide = Math.abs(x * cs - z * sn) < w / 2 + .5 && Math.abs(x * sn + z * cs) < l / 2 + .5 && up < h + 3.5; }
+      const sn = Math.sin(y.yaw), cs = Math.cos(y.yaw), [w, h, l] = y.size; let hide = false; if (!(v.plane && y.type === 'airport') && Math.hypot(eye.x - y.x, eye.z - y.z) < 24) for (let i = 0; i <= 10 && !hide; i++) { const t = i / 10, x = eye.x + (v.pos.x - eye.x) * t - y.x, z = eye.z + (v.pos.z - eye.z) * t - y.z, up = eye.y + (v.pos.y + 1 - eye.y) * t - y.y; hide = Math.abs(x * cs - z * sn) < w / 2 + .5 && Math.abs(x * sn + z * cs) < l / 2 + .5 && up < h + 3.5; }
       y.model.visible = !hide;
     }
   }

@@ -10,7 +10,7 @@ export const HOLES = [
 ].map(h => ({ ...h, top: .14, hole: true }));
 
 export const LAYOUT = {
-  tickets: 1600, drain: 4, farsight: .35, push: 35, handicap: 0, grudge: 40, envy: 60, thrift: 6, wave: 12, raid: 90, covet: 30, // raid, covet: how much transports and soldiers prefer foreign buildings; wave: the fallen of an army come back together every 12 s; envy: how much the others go for the army with the most tickets; thrift: seconds by which an army short of them holds its men back
+  tickets: 1600, drain: 4, farsight: .35, push: 35, handicap: 0, grudge: 40, envy: 60, thrift: 6, edges: [.02, -.03, 0, .08], wave: 12, raid: 90, covet: 30, // raid, covet: how much transports and soldiers prefer foreign buildings; wave: the fallen of an army come back together every 12 s; envy: how much the others go for the army with the most tickets; thrift: seconds by which an army short of them holds its men back; edges: what is made up that way for the worse corners
   // War factories and airports: each has a flag of its own, and whoever holds that has the building. Nobody starts with one. turn: quarter turns; the gate and the end of the strip look to +z at 0.
   bases: { buildings: [
     { flag: 'M', type: 'factory', x: -1.15, z: -3.45, turn: 1 }, { flag: 'O', type: 'factory', x: .9, z: -1.72, turn: 0 }, { flag: 'Q', type: 'factory', x: -7.75, z: -1.42, turn: 1 }, { flag: 'S', type: 'factory', x: -5.02, z: -5.4, turn: 0 },
@@ -20,7 +20,7 @@ export const LAYOUT = {
   ] },
   points: [
     { id: 'A', name: 'Treadmill mat', x: .4, z: -3.68, y: 0, owner: 0 }, { id: 'B', name: 'Game corner', x: -.1, z: 1.3, y: 0, owner: 1 }, { id: 'C', name: 'Gym mat', x: -7.8, z: .3, y: 0, owner: 2 }, { id: 'D', name: 'Television', x: -7.5, z: -3.35, y: 0, owner: 3 },
-    { id: 'E', name: 'Stair mat', x: -3.58, z: -1.42, y: 0, owner: -1 }, { id: 'F', name: 'Hall, gym end', x: -5.55, z: -1.75, y: 0, owner: -1 }, { id: 'G', name: 'Storage room', x: -2.95, z: -4.36, y: 0, owner: -1 }, { id: 'H', name: 'Shower', x: -5.72, z: -.4, y: .12, owner: -1 }, { id: 'I', name: 'Hall, attic end', x: -2.2, z: -1.75, y: 0, owner: -1 },
+    { id: 'E', name: 'Stair mat', x: -3.85, z: -1.42, y: 0, owner: -1 }, { id: 'F', name: 'Hall, gym end', x: -5.55, z: -1.75, y: 0, owner: -1 }, { id: 'G', name: 'Storage room', x: -2.95, z: -4.36, y: 0, owner: -1 }, { id: 'H', name: 'Shower', x: -5.72, z: -.4, y: .12, owner: -1 }, { id: 'I', name: 'Hall, attic end', x: -2.2, z: -1.75, y: 0, owner: -1 },
     { id: 'J', name: 'Attic door', x: .5, z: -1.5, y: 0, owner: -1 }, { id: 'K', name: 'Low table', x: -6.3, z: -4.25, y: TABLE, owner: -1 }, { id: 'L', name: 'Balcony door', x: -8.74, z: -3.0, y: 0, owner: -1 },
     // Beside the buildings of the start rooms; those of the airports are up on the furniture with them.
     { id: 'M', name: 'Orange factory', x: -1.1, z: -3.87, y: 0, owner: -1, radius: .18 }, { id: 'N', name: 'Orange airport', x: -.75, z: -5.55, y: BED, owner: -1, radius: .2 }, { id: 'O', name: 'Attic factory', x: 1.27, z: -1.42, y: 0, owner: -1, radius: .17 }, { id: 'P', name: 'Attic airport', x: .05, z: -.2, y: SOFA, owner: -1, radius: .17 },
@@ -28,7 +28,7 @@ export const LAYOUT = {
   ],
   spawns: {
     green: { facing: [-.6, -1], regions: [{ x0: 1.2, x1: 1.85, z0: -3.6, z1: -2.36 }, { x0: .8, x1: 1.2, z0: -3.7, z1: -3.2 }] }, tan: { facing: [1, 0], regions: [{ x0: -.5, x1: .64, z0: 1.12, z1: 1.55 }, { x0: .5, x1: .95, z0: .7, z1: 1.12 }] },
-    blue: { facing: [-1, 0], regions: [{ x0: -8.3, x1: -6.35, z0: 1.5, z1: 1.72 }, { x0: -8.3, x1: -7.5, z0: .5, z1: 1.05 }] }, red: { facing: [1, -.1], regions: [{ x0: -8.4, x1: -6.8, z0: -3.5, z1: -3.05 }, { x0: -7.95, x1: -7.44, z0: -4.3, z1: -3.5 }] },
+    blue: { facing: [-1, 0], regions: [{ x0: -8.3, x1: -6.35, z0: 1.5, z1: 1.72 }, { x0: -8.3, x1: -7.5, z0: .5, z1: 1.05 }] }, red: { facing: [1, -.1], regions: [{ x0: -7.95, x1: -7.35, z0: -4.55, z1: -3.5 }, { x0: -8.5, x1: -7.7, z0: -3.5, z1: -3.1 }] },
   },
   pickups: [
     ['health', 1.55, -2.7], ['ammo', .9, -4.2, .12], ['health', -1.6, -5.9, BED], ['ammo', 1.5, -5.4], ['health', 1.95, -1.2], ['ammo', -.55, 1.85], ['ammo', .08, .42, SOFA], ['health', 1.6, 1.5], ['health', -6.6, 1.4], ['ammo', -9.0, -1.3], ['health', -8.7, -4.6], ['ammo', -6.38, -4.3], ['health', -5.8, -5.1, .46],

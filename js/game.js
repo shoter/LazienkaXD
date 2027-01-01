@@ -302,8 +302,8 @@ export class Game {
   nextWave(s) { const W = this.level.wave, at = s.team * W / this.teams, fell = this.time - s.deadT; return (Math.floor((fell + at) / W) + 1) * W - at - fell; }
   /** Levels with `thrift` (seconds), big battles only: a side with fewer tickets than the others on average sends its men in up to that much later, and so loses fewer. */
   sparing(t) { return Math.max(0, Math.min(this.level.thrift, -this.ahead(t) * 1000)); }
-  /** How far a side's tickets are above the average of those still in, as a share of it. One man counts for little among 200, so the difficulty moves the mark for the player's side. */
-  ahead(t) { const on = this.sides.filter(i => this.live[i]), mean = on.reduce((a, i) => a + this.tickets[i], 0) / on.length; return (this.tickets[t] - mean) / Math.max(100, mean) - (this.player.isPlayer && t === this.me ? this.diff.edge : 0); }
+  /** How far a side's tickets are above the average of those still in, as a share of it. One man counts for little among 200, so the difficulty moves the mark for the player's side; a level may move it for a side in a worse corner (`edges`). */
+  ahead(t) { const on = this.sides.filter(i => this.live[i]), mean = on.reduce((a, i) => a + this.tickets[i], 0) / on.length; return (this.tickets[t] - mean) / Math.max(100, mean) - (this.level.edges?.[t] ?? 0) - (this.player.isPlayer && t === this.me ? this.diff.edge : 0); }
   /** Flags a side holds beyond an equal share of all that are held. */
   lead(t) { const n = this.live.filter(Boolean).length; return this.own[t] - this.own.reduce((a, b) => a + b, 0) / n + (this.crowd && this.level.envy ? this.ahead(t) * this.level.envy : 0); }
   /** In a big battle a side storms three flags at a time with most of its soldiers, two fifths for the first; a fifth chooses for itself. */
