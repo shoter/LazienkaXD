@@ -64,13 +64,14 @@ You pick a class on the deploy screen before every spawn, also when you come in 
 
 | Class (key) | 1 | 2 | 3 |
 | --- | --- | --- | --- |
-| Rifleman (Z) | M16, the most damage per second | | |
+| Rifleman (Z) | M16, the most damage per second | Ammo box: for 20 seconds, rockets, sniper rounds and grenades of everyone on your side inside its circle come back eight times as fast; the next one 40 seconds after the last | |
 | Medic (X) | Submachine gun, the least | Medkit: heals everyone on your side inside its circle for 20 seconds; the next one 30 seconds after the last | Bandage for yourself: 60 health in 1.8 seconds without shooting, every 15 seconds |
 | Engineer (V) | Sniper rifle | Rocket launcher | Repair tool, on levels with vehicles: hold fire beside a damaged vehicle of your side |
 
-- Everybody has three grenades. There are no supplies to pick up: rifles never run dry, and rockets, sniper rounds and grenades come back by themselves.
-- Two medkits that overlap heal no faster than one. Medkits of your side show on both maps.
+- Everybody has three grenades. There are no supplies to pick up: rifles never run dry, and rockets, sniper rounds and grenades come back by themselves, much faster beside an ammo box.
+- Two medkits that overlap heal no faster than one. Medkits and ammo boxes of your side show on both maps.
 - One engineer repairs 3.5 per cent of a vehicle's health a second, a second one adds half of that, more add nothing. A rocket, shell or bomb or steady heavy fire stops the work for 3 seconds.
+- The computer's riflemen put an ammo box down when a player or an engineer beside them is short of something.
 - The computer's medics go to the hurt, and hurt soldiers go to a medkit nearby. Its engineers use rockets on vehicles and groups, and damaged vehicles wait a moment for an engineer who is close.
 
 ## Vehicles
@@ -82,7 +83,7 @@ On the whole floor, every room an army starts in has a war factory on the floor 
 - Losing a vehicle costs reinforcements: jeep 6, fighter 8, APC 10, bomber and transport 12, tank 16. A soldier costs 1; each army has 1600.
 - Vehicles take flags on the floor, in the shower and, over the wide cardboard ramp, on the low table. The airports on the furniture are for soldiers only: a brick stands on the ramps.
 - The APC brings a squad of five every 60 seconds, the transport one every 30 seconds, on parachutes. These soldiers do not come back and cost nothing.
-- Rockets, shells and bombs hurt everything. Rifles and machine guns do little to armour and some damage to jeeps and planes. Your own shots, rockets and grenades do much more to vehicles than those of the computer's soldiers. A plane that touches a wall is turned away and loses a little health.
+- Rockets, shells and bombs hurt everything. Against vehicles a tank's shell counts three times and a bomb four times, so about four shells or three bombs destroy a tank. Rifles and machine guns do little to armour and some damage to jeeps and planes. Your own shots, rockets and grenades do much more to vehicles than those of the computer's soldiers. A plane that touches a wall is turned away and loses a little health.
 
 ## Controls
 

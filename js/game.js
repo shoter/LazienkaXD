@@ -3,8 +3,8 @@ import * as THREE from 'three';
 import { S, STEP, BODY } from './kit.js';
 import { asleep } from './rooms.js';
 import { buildNav } from './nav.js';
-import { keep, Troops, makeSoldier, makeMedkit } from './soldiers.js';
-import { WEAPONS, AIW, NADES, ROCKETS, KIT, SELF, FIX, MIX, arms } from './classes.js';
+import { keep, Troops, makeSoldier, makeMedkit, makeAmmoBox } from './soldiers.js';
+import { WEAPONS, AIW, NADES, ROCKETS, KIT, AMMO, PACK, SELF, FIX, MIX, arms } from './classes.js';
 import { TEAMS, teamOf, shapePath } from './teams.js';
 import { play, crowded, setRoom } from './audio.js';
 
@@ -12,6 +12,7 @@ export const TEAM_SIZE = 12, MAX_SIZE = 50, SQUADS = 30, START_TICKETS = 250, EY
 const G = 24, HIT_R = .4, POINT_R = .23; // POINT_R: default capture radius in metres
 export const DIFF = { easy: { err: 1.6, dmg: .45, edge: .08 }, normal: { err: 1.1, dmg: .7, edge: 0 }, hard: { err: .8, dmg: 1.0, edge: -.08 } };
 
+const CIRCLES = 180; // most medkits and ammo boxes that are drawn with one
 const PLAIN = { err: 1.1 }; // aim of the player's own side, and of everyone while the computer plays by itself
 
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z), rand = (a, b) => a + Math.random() * (b - a), pick = a => a[Math.random() * a.length | 0];
@@ -66,7 +67,7 @@ export class Game {
     this.time = 0; this.over = false; this.leakStage = 0; this.squad = false; this.hurtT = 0; this.order = []; this.orderT = 20;
     for (const p of this.points) { p.owner = p.side = p.start; p.cap = p.start < 0 ? 0 : 1; p.count = zero(); if (p.start >= 0) this.own[p.start]++; this.paintFlag(p); }
     for (const s of this.shots) this.troops.remove(s.mesh); this.shots = [];
-    for (const k of this.kits) this.props.remove(k.g); this.kits = []; this.care = this.sides.map(() => ({ kits: 0, healed: 0, self: 0, fixed: 0, rockets: 0 })); // care: what medics and engineers did, for tests and balance
+    for (const k of this.kits) this.props.remove(k.g); this.kits = []; this.care = this.sides.map(() => ({ kits: 0, boxes: 0, healed: 0, self: 0, fixed: 0, rockets: 0 })); // care: what medics and engineers did, for tests and balance
     if (this.rover) { Object.assign(this.rover, { s: 0, wait: this.rover.first, on: false }); this.placeRover(1); }
     for (const p of this.world.puddles) p.r = p.base;
     for (const s of this.soldiers) { s.isPlayer = withPlayer && s === this.player; s.name = s.isPlayer ? 'You' : RANKS[s.i / 12 | 0] + ' ' + TEAMS[s.team].names[s.i % 12]; s.role = s.isPlayer ? this.role : MIX[s.i % MIX.length]; s.kitAt = s.selfAt = 0; s.m.hide = false; s.kills = s.deaths = 0; this.spawn(s, true); }
@@ -220,8 +221,8 @@ export class Game {
     const mesh = new THREE.Mesh(Game.gg ||= keep(new THREE.SphereGeometry(.16, 12, 10).scale(1, 1.25, 1)), Game.rm ||= keep(new THREE.MeshStandardMaterial({ color: 0x4b5030, roughness: .5 }))); mesh.position.copy(from); mesh.castShadow = true; this.troops.add(mesh);
     this.shots.push({ type: 'nade', mesh, vel, life: 2.1, by: s, dmg: 105 });
   }
-  explode(p, by, dmg, R = 5) {
-    this.fx.blast(p.x, p.y, p.z, R * .7); this.sound('boom', p, 1.4); this.hooks.shake?.(p); this.fleet?.blast(p, by, dmg, R);
+  explode(p, by, dmg, R = 5, anti = 1) {
+    this.fx.blast(p.x, p.y, p.z, R * .7); this.sound('boom', p, 1.4); this.hooks.shake?.(p); this.fleet?.blast(p, by, dmg, R, anti);
     for (const s of this.soldiers) {
       if (!s.alive || s.vehicle || (s.team === by.team && s !== by)) continue; tmp2.set(s.pos.x, s.pos.y + .9, s.pos.z); const d = tmp2.distanceTo(p); if (d > R || this.field.slabBetween(p, tmp2)) continue; // a tabletop shields what is under it
       this.damage(s, dmg * Math.min(1, 1.25 - d / R) * (s === by ? .5 : 1), by, null); s.vel.y = Math.max(s.vel.y, 6 * (1 - d / R)); s.grounded = false;
@@ -335,7 +336,7 @@ export class Game {
   }
   ai(s, dt) {
     const w = AIW[s.kind] ?? AIW.sniper, cfg = this.player.isPlayer && s.team !== this.me ? this.diff : PLAIN, p = s.pos, { cellAt, cellX, cellZ } = this.nav;
-    s.think -= dt; s.goalT -= dt; s.shotT -= dt; s.nadeT -= dt; if (s.rockets < ROCKETS.max && (s.rocketT -= dt) <= 0) { s.rockets++; s.rocketT = ROCKETS.refill; }
+    s.think -= dt; s.goalT -= dt; s.shotT -= dt; const fed = this.supplied(s); s.nadeT -= fed ? dt * 2 : dt; if (s.rockets < ROCKETS.max && (s.rocketT -= fed ? dt * AMMO.speed : dt) <= 0) { s.rockets++; s.rocketT = ROCKETS.refill; }
     if (s.think <= 0) {
       s.think = rand(.22, .42);
       const range = AIW[arms(s.role)[0]].range; let t = null; if (this.crowd) t = this.lookout(s, range); else {
@@ -428,17 +429,25 @@ export class Game {
         if (n >= (calm ? 1 : 2) && !this.kitAt(s.team, p, 1.4)) this.putKit(s); else if (far && calm && now > s.jobOff && reach(far.pos, 15)) { s.job = { x: far.pos.x, z: far.pos.z, r: 2 }; return; }
       }
     }
+    if (s.role === 'rifleman' && now >= s.kitAt) {
+      let n = 0; for (const o of this.around(p.x, p.z, AMMO.r - .6)) if (o.alive && o.team === s.team && !o.vehicle && Math.abs(o.pos.y - p.y) < 2 && this.short(o)) n += o.isPlayer ? 2 : 1;
+      if (n >= (calm ? 2 : 1) && !this.kitAt(s.team, p, 1.4, true)) this.putKit(s);
+    }
     // Repairs come before far targets: with a rifle that reaches through the whole room there is always one.
     if (s.role === 'engineer' && this.fleet && now > s.jobOff && now - s.hurtT > 2 && !(s.target && s.target.pos.distanceTo(p) < 22)) { let best = null, bd = 24; for (const v of this.fleet.list) if (v.team === s.team && v.hp < v.spec.hp * (v.tended > now - 1 ? .99 : .85) && (!v.plane || v.speed < 1) && now - (v.shockT ?? -9) > FIX.pause) { const d = v.pos.distanceTo(p); if (d < bd && reach(v.pos, 24)) { bd = d; best = v; } } if (best) { s.job = { v: best }; best.hail = now; return; } }
     if (!calm || now < s.jobOff) return;
-    if (s.hp < 60 || s.hp < 92 && this.kitAt(s.team, p)) { let best = null, bd = 13; for (const k of this.kits) if (k.team === s.team && k.t > 3) { const d = Math.hypot(k.pos.x - p.x, k.pos.z - p.z); if (d < bd && reach(k.pos, 13)) { bd = d; best = k; } } if (best) { s.job = { x: best.pos.x, z: best.pos.z, r: KIT.r * .65 }; } }
+    if (s.hp < 60 || s.hp < 92 && this.kitAt(s.team, p)) { let best = null, bd = 13; for (const k of this.kits) if (k.team === s.team && !k.ammo && k.t > 3) { const d = Math.hypot(k.pos.x - p.x, k.pos.z - p.z); if (d < bd && reach(k.pos, 13)) { bd = d; best = k; } } if (best) { s.job = { x: best.pos.x, z: best.pos.z, r: KIT.r * .65 }; } }
+    else if (s.role === 'engineer' && s.rockets < (this.supplied(s) ? ROCKETS.max : 1)) { const k = this.kits.find(k => k.ammo && k.team === s.team && k.t > 3 && reach(k.pos, 13)); if (k) s.job = { x: k.pos.x, z: k.pos.z, r: AMMO.r * .65 }; }
   }
-  /** A side's medkit that reaches a place. */
-  kitAt(team, p, k = 1) { return this.kits.find(q => q.team === team && Math.abs(q.pos.y - p.y) < 2 && Math.hypot(q.pos.x - p.x, q.pos.z - p.z) < KIT.r * k); }
-  /** Put a medkit down. Answers false while the last one is too recent. */
+  /** Whether an ammo box would do this soldier any good, and whether one does so now. */
+  short(s) { return s.isPlayer ? s.nades < NADES.max || arms(s.role).some(k => WEAPONS[k].refill && s.ammo?.[k]?.[1] < WEAPONS[k].reserve) : s.role === 'engineer' && s.rockets < ROCKETS.max; }
+  supplied(s) { return Math.abs(this.time - (s.ammoF ?? -9)) < .1; }
+  /** A side's medkit, or ammo box, that reaches a place. */
+  kitAt(team, p, k = 1, ammo = false) { return this.kits.find(q => q.team === team && q.ammo === ammo && Math.abs(q.pos.y - p.y) < 2 && Math.hypot(q.pos.x - p.x, q.pos.z - p.z) < KIT.r * k); }
+  /** Put a medkit or an ammo box down, whatever the class has. Answers false while the last one is too recent. */
   putKit(s) {
-    if (s.role !== 'medic' || !s.alive || s.vehicle || s.chute || this.time < s.kitAt) return false; s.kitAt = this.time + KIT.wait; const f = this.field, at = k => { const x = s.pos.x + Math.sin(s.yaw) * k, z = s.pos.z + Math.cos(s.yaw) * k; return V(x, f.height(x, z, s.pos.y + STEP), z); }; let pos = at(1); if (Math.abs(pos.y - s.pos.y) > .5 || f.solid(pos.x, pos.y + .7, pos.z)) pos = at(0); /* in front, or at the feet by a wall or an edge */ const g = makeMedkit(s.team); g.position.copy(pos); g.rotation.y = s.yaw; this.props.add(g);
-    this.kits.push({ g, pos, team: s.team, t: KIT.time }); this.care[s.team].kits++; this.sound('medkit', pos, s.isPlayer ? 1 : .7); return true;
+    const pack = PACK[s.role], ammo = pack === AMMO; if (!pack || !s.alive || s.vehicle || s.chute || this.time < s.kitAt) return false; s.kitAt = this.time + pack.wait; const f = this.field, at = k => { const x = s.pos.x + Math.sin(s.yaw) * k, z = s.pos.z + Math.cos(s.yaw) * k; return V(x, f.height(x, z, s.pos.y + STEP), z); }; let pos = at(1); if (Math.abs(pos.y - s.pos.y) > .5 || f.solid(pos.x, pos.y + .7, pos.z)) pos = at(0); /* in front, or at the feet by a wall or an edge */ const g = ammo ? makeAmmoBox(s.team) : makeMedkit(s.team); g.position.copy(pos); g.rotation.y = s.yaw; this.props.add(g);
+    this.kits.push({ g, pos, team: s.team, ammo, t: pack.time }); this.care[s.team][ammo ? 'boxes' : 'kits']++; this.sound(ammo ? 'reload' : 'medkit', pos, s.isPlayer ? 1 : .7); return true;
   }
   /** A medic's own bandage. */
   bandage(s) { if (s.role !== 'medic' || !s.alive || s.vehicle || s.chute || s.healT > 0 || s.hp >= 100 || this.time < s.selfAt) return false; s.selfAt = this.time + SELF.wait; s.healT = SELF.time; this.care[s.team].self++; this.sound('heal', s.pos, s.isPlayer ? 1 : .5); return true; }
@@ -450,9 +459,9 @@ export class Game {
     if (v.fixF !== this.time) { v.fixF = this.time; v.fixN = 0; } const k = [1, FIX.second][v.fixN++] ?? 0, add = Math.min(v.spec.hp - v.hp, v.spec.hp * FIX.rate * k * dt); v.hp += add; this.care[s.team].fixed += add / v.spec.hp;
     if ((s.fixT -= dt) <= 0) { s.fixT = .38; const a = this.muzzle(s, tmp2); this.fx.emit(a.x, a.y - .2, a.z, 5, 0xffe08a, 4, .06, .3); this.sound('repair', s.pos, s.isPlayer ? .8 : .5); } return true;
   }
-  /** Circles of all medkits in one draw call. */
+  /** Circles of all medkits and ammo boxes in one draw call. */
   circles() {
-    const ring = new THREE.RingGeometry(KIT.r - .28, KIT.r, 48).rotateX(-Math.PI / 2); this.rings = new THREE.InstancedMesh(ring, new THREE.MeshBasicMaterial({ transparent: true, opacity: .8, depthWrite: false, toneMapped: false }), 90); this.glows = new THREE.InstancedMesh(new THREE.CircleGeometry(KIT.r - .28, 40).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ transparent: true, opacity: .16, depthWrite: false, toneMapped: false }), 90);
+    const ring = new THREE.RingGeometry(KIT.r - .28, KIT.r, 48).rotateX(-Math.PI / 2); this.rings = new THREE.InstancedMesh(ring, new THREE.MeshBasicMaterial({ transparent: true, opacity: .8, depthWrite: false, toneMapped: false }), CIRCLES); this.glows = new THREE.InstancedMesh(new THREE.CircleGeometry(KIT.r - .28, 40).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ transparent: true, opacity: .16, depthWrite: false, toneMapped: false }), CIRCLES);
     for (const m of [this.rings, this.glows]) { m.setColorAt(0, new THREE.Color()); m.frustumCulled = false; m.count = 0; m.visible = false; this.props.add(m); }
   }
   /** Everything that heals or comes back by itself. */
@@ -460,7 +469,8 @@ export class Game {
     const now = this.time, { plan } = this.world, beat = Math.floor(now * 2) !== Math.floor((now - dt) * 2);
     for (const s of this.soldiers) if (s.alive && s.healT > 0) { s.healT -= dt; s.hp = Math.min(100, s.hp + SELF.hp / SELF.time * dt); if (beat) this.fx.emit(s.pos.x, s.pos.y + 1.2, s.pos.z, 3, 0x9dff9a, 1.6, .09, .7, .8, -2); }
     let n = 0; for (const k of [...this.kits]) {
-      k.t -= dt; if (k.t <= 0) { this.props.remove(k.g); this.kits.splice(this.kits.indexOf(k), 1); continue; } const shown = !plan || plan.shows(k.pos.x, k.pos.z); k.g.visible = shown; if (shown && n < 90) { const a = Math.min(1, (KIT.time - k.t) * 4) * Math.min(1, k.t * 1.2), c = tint.set(TEAMS[k.team].hud); for (const m of [this.rings, this.glows]) { m.setMatrixAt(n, kitM.makeScale(a, 1, a).setPosition(k.pos.x, k.pos.y + .14, k.pos.z)); m.setColorAt(n, c); } n++; }
+      k.t -= dt; if (k.t <= 0) { this.props.remove(k.g); this.kits.splice(this.kits.indexOf(k), 1); continue; } const shown = !plan || plan.shows(k.pos.x, k.pos.z); k.g.visible = shown; if (shown && n < CIRCLES) { const a = Math.min(1, (KIT.time - k.t) * 4) * Math.min(1, k.t * 1.2), c = tint.set(TEAMS[k.team].hud); for (const m of [this.rings, this.glows]) { if (k.ammo && m === this.glows) c.set(0xffb020); m.setMatrixAt(n, kitM.makeScale(a, 1, a).setPosition(k.pos.x, k.pos.y + .14, k.pos.z)); m.setColorAt(n, c); } n++; }
+      if (k.ammo) { for (const s of this.around(k.pos.x, k.pos.z, AMMO.r)) if (s.alive && s.team === k.team && !s.vehicle && Math.abs(s.pos.y - k.pos.y) < 2 && Math.hypot(s.pos.x - k.pos.x, s.pos.z - k.pos.z) < AMMO.r) { s.ammoF = now; if (beat && shown && this.short(s)) this.fx.emit(s.pos.x, s.pos.y + 1.2, s.pos.z, 2, 0xffd060, 1.6, .09, .7, .8, -2); } continue; }
       for (const s of this.around(k.pos.x, k.pos.z, KIT.r)) if (s.alive && s.team === k.team && !s.vehicle && s.hp < 100 && s.kitF !== now && Math.abs(s.pos.y - k.pos.y) < 2 && Math.hypot(s.pos.x - k.pos.x, s.pos.z - k.pos.z) < KIT.r) { s.kitF = now; const add = Math.min(100 - s.hp, KIT.heal * dt); s.hp += add; this.care[k.team].healed += add; if (beat && shown) this.fx.emit(s.pos.x, s.pos.y + 1.2, s.pos.z, 2, 0x9dff9a, 1.6, .09, .7, .8, -2); }
     }
     for (const m of [this.rings, this.glows]) { m.count = n; m.visible = n > 0; m.instanceMatrix.needsUpdate = m.instanceColor.needsUpdate = true; } this.rings.material.opacity = .7 + Math.sin(now * 4) * .2;
@@ -468,7 +478,7 @@ export class Game {
   }
   /** A player's spare rounds and grenades come back. */
   restock(pl, dt) {
-    if (!pl.isPlayer || !pl.alive) return; for (const k in pl.refill) if (pl.refill[k]) { const a = pl.ammo[k], w = WEAPONS[k]; if (a[1] >= w.reserve) pl.refill[k] = w.refill; else if ((pl.refill[k] -= dt) <= 0) { a[1]++; pl.refill[k] = w.refill; } }
+    if (!pl.isPlayer || !pl.alive) return; if (this.supplied(pl)) dt *= AMMO.speed; for (const k in pl.refill) if (pl.refill[k]) { const a = pl.ammo[k], w = WEAPONS[k]; if (a[1] >= w.reserve) pl.refill[k] = w.refill; else if ((pl.refill[k] -= dt) <= 0) { a[1]++; pl.refill[k] = w.refill; } }
     if (pl.nades >= NADES.max) pl.nadeBack = NADES.refill; else if ((pl.nadeBack -= dt) <= 0) { pl.nades++; pl.nadeBack = NADES.refill; }
   }
   toggleSquad() {

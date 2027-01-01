@@ -15,6 +15,10 @@ export const AIW = {
 export const NADES = { max: 3, refill: 25 }, ROCKETS = { max: 2, refill: 10 }; // ROCKETS: of a computer's engineer
 /** Medkit on the floor: heals its own side inside r (units). wait: seconds from putting one down to the next. Two that overlap heal no faster than one. */
 export const KIT = { time: 20, wait: 30, r: 5, heal: 14 };
+/** Ammo box of a rifleman, used like the medkit: inside its circle rockets, sniper rounds and grenades of its own side come back `speed` times as fast. */
+export const AMMO = { time: 20, wait: 40, r: 5, speed: 8 };
+/** What a class puts on the floor with its `kit`. */
+export const PACK = { medic: KIT, rifleman: AMMO };
 /** A medic's own bandage: hp spread over `time` seconds without shooting. */
 export const SELF = { hp: 60, time: 1.8, wait: 15 };
 /** Repair tool: share of a vehicle's health per second; a second engineer adds half of that, more add nothing. Not within `pause` seconds of a rocket, shell or bomb or of steady fire that takes more than the share `sting` a second, so nobody can hold a vehicle together under attack; a few rifle bullets do not stop the work. */
@@ -22,7 +26,7 @@ export const FIX = { rate: .035, second: .5, pause: 3, sting: .012, reach: 2.6 }
 
 /** slots: keys 1 to 3. A slot is a weapon, or something done at once. key: on the deploy screen; letters that no level uses for a flag. */
 export const CLASSES = {
-  rifleman: { name: 'Rifleman', key: 'Z', slots: [{ weapon: 'rifle' }], about: ['Rifle with the most damage'] },
+  rifleman: { name: 'Rifleman', key: 'Z', slots: [{ weapon: 'rifle' }, { act: 'kit', label: 'Ammo box' }], about: ['Rifle with the most damage', 'Ammo box for all around it'] },
   medic: { name: 'Medic', key: 'X', slots: [{ weapon: 'smg' }, { act: 'kit', label: 'Medkit' }, { act: 'heal', label: 'Heal yourself' }], about: ['Light submachine gun', 'Medkit for all around it', 'Heals own wounds'] },
   engineer: { name: 'Engineer', key: 'V', slots: [{ weapon: 'sniper' }, { weapon: 'bazooka' }, { weapon: 'tool' }], about: ['Sniper rifle', 'Rocket launcher', 'Repairs vehicles'] },
 };

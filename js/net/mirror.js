@@ -5,7 +5,7 @@ import { Game, RESPAWN } from '../game.js';
 import { makeSoldier } from '../soldiers.js';
 import { Control } from '../control.js';
 import { Fleet } from '../vehicles/fleet.js';
-import { CLASSES, KIT, arms } from '../classes.js';
+import { CLASSES, PACK, arms } from '../classes.js';
 import { TEAMS } from '../teams.js';
 import { Reader, PART, M, ST, C, EV, ARMS, ROLES, KINDS, SHOTS, Q, UP, ACT, FIRE, CLICK, AIM, TICK, EVERY, cap, turn16, from8, from16, fromTilt, pitch16, fromPitch, bitsOf, keysOf } from './protocol.js';
 
@@ -56,7 +56,7 @@ export class Mirror extends Game {
   explode(...a) { if (!this.link) super.explode(...a); }
   sound(...a) { if (!this.mute) super.sound(...a); }
   slotOf(act) { return CLASSES[this.player.role].slots.filter(q => q.weapon !== 'tool' || this.fleet).findIndex(q => q.act === act); }
-  putKit(s) { if (!this.link) return super.putKit(s); if (s.role !== 'medic' || !s.alive || s.vehicle || s.chute || this.time < s.kitAt) return false; this.link.act(ACT.slot + this.slotOf('kit')); s.kitAt = this.time + KIT.wait; this.sound('medkit', s.pos, 1); return true; }
+  putKit(s) { if (!this.link) return super.putKit(s); const pack = PACK[s.role]; if (!pack || !s.alive || s.vehicle || s.chute || this.time < s.kitAt) return false; this.link.act(ACT.slot + this.slotOf('kit')); s.kitAt = this.time + pack.wait; this.sound(s.role === 'medic' ? 'medkit' : 'reload', s.pos, 1); return true; }
   bandage(s) { const ok = super.bandage(s); if (ok && this.link) this.link.act(ACT.slot + this.slotOf('heal')); return ok; }
   toggleSquad() { if (!this.link) return super.toggleSquad(); this.link.act(ACT.follow); return this.squad = !this.squad; }
 
@@ -101,7 +101,8 @@ export class Mirror extends Game {
   }
   lose(id) { const s = this.men.get(id); this.men.delete(id); if (s) this.soldiers = this.soldiers.filter(o => o !== s); }
   vanish(id) { const v = this.rides.get(id); this.rides.delete(id); if (v && this.fleet.list.includes(v)) { if (v.driver) this.unseat(); this.fleet.remove(v); } }
-  layKit(nid, team, pos, t) { const all = this.kits.length, who = { team, role: 'medic', alive: true, kitAt: 0, pos, yaw: nid, vehicle: null, chute: null }, was = this.mute; this.mute = true; super.putKit(who); this.mute = was; const k = this.kits[all]; if (k) { k.nid = nid; k.t = t; } }
+  /** what: the army, and 16 for an ammo box. */
+  layKit(nid, what, pos, t) { const all = this.kits.length, who = { team: what & 15, role: what & 16 ? 'rifleman' : 'medic', alive: true, kitAt: 0, pos, yaw: nid, vehicle: null, chute: null }, was = this.mute; this.mute = true; super.putKit(who); this.mute = was; const k = this.kits[all]; if (k) { k.nid = nid; k.t = t; } }
   who(r) { const k = r.u8(); return !k ? null : k === 2 ? this.rides.get(r.u16()) ?? null : this.men.get(r.u16()) ?? { name: 'Somebody', team: 0, pos: V(1e6), gone: true }; }
   readEvents(r, late) {
     const mine = o => o === this.player || !!o && o === this.player.vehicle, h = this.hooks, do_ = (now, fn) => now ? fn() : late.push(fn);

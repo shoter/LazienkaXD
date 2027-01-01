@@ -3,7 +3,7 @@ import { RoomEnvironment } from '../vendor/addons/RoomEnvironment.js';
 import { S } from './kit.js';
 import { LEVELS, BOTS, TICKETS } from './levels/index.js';
 import { buildStage, fetchLevel } from './stage.js';
-import { CLASSES, WEAPONS, KIT, SELF, FIX, arms } from './classes.js';
+import { CLASSES, WEAPONS, PACK, SELF, FIX, arms } from './classes.js';
 import { Game, DIFF, SQUADS } from './game.js';
 import { warmUp } from './warmup.js';
 import { Quality } from './quality.js';
@@ -103,7 +103,7 @@ addEventListener('keyup', e => keys.delete(e.code));
 const slots = role => CLASSES[role].slots.filter(q => q.weapon !== 'tool' || game.fleet);
 function use(q) {
   if (!q) return; if (q.weapon) return swap(q.weapon);
-  if (q.act === 'kit') { if (game.putKit(pl)) say('Medkit down: it heals everyone in the circle', TEAMS[game.me].key); else if (game.time < pl.kitAt) say(`The next medkit needs ${Math.ceil(pl.kitAt - game.time)} more seconds`); return; }
+  if (q.act === 'kit') { const ammo = pl.role === 'rifleman'; if (game.putKit(pl)) say(ammo ? 'Ammo box down: rockets, sniper rounds and grenades come back fast in the circle' : 'Medkit down: it heals everyone in the circle', TEAMS[game.me].key); else if (game.time < pl.kitAt) say(`The next ${ammo ? 'ammo box' : 'medkit'} needs ${Math.ceil(pl.kitAt - game.time)} more seconds`); return; }
   if (pl.hp >= 100) say('You are not hurt'); else if (game.bandage(pl)) { pl.reloadT = 0; } else if (game.time < pl.selfAt) say(`The next bandage needs ${Math.ceil(pl.selfAt - game.time)} more seconds`);
 }
 const swap = w => hands.press(pl, 'weapon', w), reload = () => hands.press(pl, 'reload'), nade = () => hands.press(pl, 'nade');
@@ -170,7 +170,7 @@ function drawHud() {
   put('mag', pl.reloadT > 0 ? '··' : a[0]); put('res', a[1] === Infinity ? '∞' : a[1]); put('wname', pl.reloadT > 0 ? 'Reloading' : w.label); put('nades', pl.nades);
   if (w.tool) { put('mag', '–'); put('res', ''); } if (pl.healT > 0) put('wname', 'Bandaging');
   if (slotsOf !== pl.role + !!game.fleet) { slotsOf = pl.role + !!game.fleet; put('role', CLASSES[pl.role].name); $('slots').replaceChildren(...slots(pl.role).map((q, i) => { const e = el('span', '', `${i + 1} ${q.label ?? WEAPONS[q.weapon].label}`, el('em', '')); e.dataset.w = q.weapon ?? q.act; return e; })); }
-  for (const e of $('slots').children) { const k = e.dataset.w, left = k === 'kit' ? pl.kitAt - game.time : k === 'heal' ? pl.selfAt - game.time : 0, full = k === 'kit' ? KIT.wait : SELF.wait; e.classList.toggle('on', k === pl.weapon); e.classList.toggle('wait', left > 0); const s = left > 0 ? `${Math.ceil(left)} s` : ''; if (e.lastChild.textContent !== s) e.lastChild.textContent = s; e.style.setProperty('--left', left > 0 ? left / full : 0); }
+  for (const e of $('slots').children) { const k = e.dataset.w, left = k === 'kit' ? pl.kitAt - game.time : k === 'heal' ? pl.selfAt - game.time : 0, full = k === 'kit' ? PACK[pl.role].wait : SELF.wait; e.classList.toggle('on', k === pl.weapon); e.classList.toggle('wait', left > 0); const s = left > 0 ? `${Math.ceil(left)} s` : ''; if (e.lastChild.textContent !== s) e.lastChild.textContent = s; e.style.setProperty('--left', left > 0 ? Math.min(1, left / full) : 0); }
   $('hud').classList.toggle('riding', !!ride); $('keys').hidden = !ride; const hull = w.tool && game.broken(pl, pl.yaw), say2 = [hull && (game.time - (hull.shockT ?? -9) < FIX.pause ? `The ${hull.spec.noun} is under fire` : `${pl.fixing && firing ? 'Repairing' : 'Hold fire to repair'} the ${hull.spec.noun}: ${Math.floor(hull.hp / hull.spec.hp * 100)}%`), near && `E  Get in the ${near.spec.noun}`].filter(Boolean).join('    '); $('prompt').hidden = !say2; put('prompt', say2);
   if (ride) { const t = game.fleet.cockpit.words(ride); bend('hp', `scaleX(${clamp(t.hp, 0, 1)})`); put('hpn', Math.max(1, Math.ceil(t.hp * 100))); $('hud').classList.toggle('low', t.hp < .35); put('mag', t.mag); put('res', ''); put('wname', t.gun); const sign = t.help.join(); if ($('keys').dataset.k !== sign) { $('keys').dataset.k = sign; $('keys').replaceChildren(...t.help.map(([k, d]) => el('span', '', el('b', '', k), ' ' + d))); } put('squad', t.name + (t.squad ? `. ${t.squad}` : '')); } else put('squad', 'Squad on you');
   flush(); drawTally();

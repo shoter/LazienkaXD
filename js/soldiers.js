@@ -481,17 +481,28 @@ export class Troops {
 
 // ---------------------------------------------------------------- the medic's kit
 const kits = {}, kitPlastic = keep(new THREE.MeshPhysicalMaterial({ color: 0xffffff, vertexColors: true, roughness: .36, clearcoat: .3, clearcoatRoughness: .35 }));
+const tinted = (M, team) => { const b = new THREE.BufferGeometry(), n = M.count, C = new Float32Array(n * 3), t = tints[team] ?? tints[0], c = new THREE.Color(), deep = new THREE.Color(), white = new THREE.Color().setRGB(.86, .85, .8); for (let k = 0; k < n; k++) { const j = k * 4, grey = t.r * .3 + t.g * .6 + t.b * .1; deep.copy(t).multiplyScalar(.1).addScalar(grey * .05 + .006); c.copy(t).lerp(deep, M.c[j + 2]).lerp(white, M.c[j + 1]).multiplyScalar(M.c[j]); C.set([c.r, c.g, c.b], k * 3); }
+  b.setAttribute('position', new THREE.Float32BufferAttribute(M.p, 3)); b.setAttribute('normal', new THREE.Float32BufferAttribute(M.n, 3)); b.setAttribute('color', new THREE.BufferAttribute(C, 3)); b.setIndex(M.i); return keep(b); };
+const stand = g => { const o = new THREE.Group(), m = new THREE.Mesh(g, kitPlastic); m.castShadow = m.receiveShadow = true; o.add(m); return o; };
+/** The rifleman's ammo box: an open steel case with rows of cartridges, three of them drawn on its front. */
+export function makeAmmoBox(team) {
+  return stand(kits['ammo' + team] ??= (() => {
+    const M = new Mould(0), white = [1.1, .85, 0, .15]; M.rig = BACK;
+    M.paint(LEATHER, () => { M.box(0, .18, 0, .84, .34, .44, .02); M.box(0, .03, 0, .88, .04, .48, .01); M.set([0, .35, -.22], [-.5, 0, 0], () => { M.box(0, .2, -.02, .86, .42, .05, .015); }); for (const s of [-1, 1]) { M.box(s * .44, .22, 0, .03, .05, .2, .008); M.box(s * .3, .18, .224, .05, .3, .02, .006); } });
+    M.paint(STEEL, () => { M.box(0, .345, 0, .76, .012, .36, .004); M.box(0, .3, .232, .12, .09, .02, .006); });
+    M.paint(white, () => { for (let i = 0; i < 9; i++) for (const z of [-.1, .0, .1]) { const x = -.32 + i * .08; M.turn([x, .34, z], [x, .48, z], [[0, .028], [.55, .028], [.7, .017], [1, .003]], 8); } for (const x of [-.13, 0, .13]) M.turn([x, .06, .222], [x, .24, .222], [[0, .03], [.6, .03], [.8, .018], [1, .004]], 8); });
+    M.bake([[0, .36, 0, .2]]); return tinted(M, team);
+  })());
+}
 /** An open first aid case, .8 wide, standing on y = 0 with its front towards +z. */
 export function makeMedkit(team) {
-  const g = kits[team] ??= (() => {
+  return stand(kits[team] ??= (() => {
     const M = new Mould(0); M.rig = BACK; M.paint(CLOTH, () => { M.box(0, .15, 0, .78, .26, .46, .035); M.box(0, .285, 0, .81, .035, .49, .012); M.set([0, .3, -.22], [-.32, 0, 0], () => { M.box(0, .23, -.05, .78, .46, .1, .035); M.box(0, .23, .004, .81, .49, .024, .01); }); });
     M.cross(0, .125, .234, .072, .016); M.set([0, .3, -.22], [-.32, 0, 0], () => M.cross(0, .24, .02, .15, .02));
     M.paint(LEATHER, () => { for (const s of [-1, 1]) { M.box(s * .28, .285, .25, .08, .09, .025, .008); M.box(s * .3, .012, .0, .09, .03, .4, .008); } M.tube([[-.1, .285, .245, .014], [-.095, .275, .3, .015], [.095, .275, .3, .015], [.1, .285, .245, .014]], 8, 12); });
     M.paint([1.1, .85, 0, .15], () => { for (const [x, z] of [[-.26, .08], [-.14, .1], [-.2, -.06]]) M.turn([x, .27, z], [x, .36, z], [[0, .055], [.1, .06], [.9, .06], [1, .055], [1, .022]], 14); M.box(.06, .32, .09, .16, .08, .12, .012); M.turn([.02, .33, -.08], [.2, .33, -.08], [[0, .05], [1, .05]], 14); });
     M.paint([1.15, 0, .1, -.2], () => { for (const x of [.24, .32]) { M.turn([x, .27, .08], [x, .42, .08], [[0, .034], [.65, .034], [.78, .018], [1, .018]], 12); } }); M.paint(STEEL, () => { M.box(.28, .31, -.08, .12, .03, .12, .006); });
     M.bake([[0, .32, -.02, .12], [-.2, .3, 0, .1], [.2, .3, 0, .1]]);
-    const b = new THREE.BufferGeometry(), n = M.count, C = new Float32Array(n * 3), t = tints[team] ?? tints[0], c = new THREE.Color(), deep = new THREE.Color(), white = new THREE.Color().setRGB(.86, .85, .8); for (let k = 0; k < n; k++) { const j = k * 4, grey = t.r * .3 + t.g * .6 + t.b * .1; deep.copy(t).multiplyScalar(.1).addScalar(grey * .05 + .006); c.copy(t).lerp(deep, M.c[j + 2]).lerp(white, M.c[j + 1]).multiplyScalar(M.c[j]); C.set([c.r, c.g, c.b], k * 3); }
-    b.setAttribute('position', new THREE.Float32BufferAttribute(M.p, 3)); b.setAttribute('normal', new THREE.Float32BufferAttribute(M.n, 3)); b.setAttribute('color', new THREE.BufferAttribute(C, 3)); b.setIndex(M.i); return keep(b);
-  })();
-  const o = new THREE.Group(), m = new THREE.Mesh(g, kitPlastic); m.castShadow = m.receiveShadow = true; o.add(m); return o;
+    return tinted(M, team);
+  })());
 }

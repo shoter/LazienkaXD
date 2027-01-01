@@ -7,7 +7,7 @@ import { arms, FIX } from '../classes.js';
 import { SQUADS } from '../game.js';
 import { makeSoldier } from '../soldiers.js';
 import { makeVehicle, makeParachute, makeWreck, warm, samples } from './models.js';
-import { SPECS, KINDS, SQUAD, BASES, BY_HAND, FOOT } from './specs.js';
+import { SPECS, KINDS, SQUAD, BASES, BY_HAND, FOOT, ANTI } from './specs.js';
 import { buildDrive } from './drive.js';
 import { buildSky } from './sky.js';
 import { Ground } from './ground.js';
@@ -161,7 +161,7 @@ export class Fleet {
     const g = this.g; if (!v.alive || g.over || by && by.team === v.team || g.time - v.born < 1.5) return; amt *= (type ? v.spec.armour[type] : 1) * (!by || by.veh || by.vehicle ? 1 : by.isPlayer ? BY_HAND / (type === 'blast' ? 1 : 3) : FOOT); if (v.driver && by) amt *= g.diff.dmg; v.hp -= amt; v.hurtT = g.time; v.sting = Math.max(0, (v.sting ?? 0) - (g.time - (v.stingT ?? 0)) * v.spec.hp * FIX.sting) + amt; v.stingT = g.time; if (v.sting > v.spec.hp * FIX.sting) v.shockT = g.time; v.foe = by?.vehicle ?? by;
     if (Math.random() < Math.min(1, amt / 12)) g.fx.emit(v.pos.x + rand(-1, 1), v.pos.y + v.spec.h * .7, v.pos.z + rand(-1, 1), 3, 0xffd36b, 5, .06, .3); if (v.driver) g.hooks.hurt?.(by); if (by?.isPlayer) g.hooks.hit?.(v.hp <= 0); if (v.hp <= 0) this.destroy(v, by);
   }
-  blast(p, by, dmg, R) { for (const v of [...this.list]) { if (by && v.team === by.team) continue; const d = this.gap(v, p); if (d < R * .8) { if (d > .5 && g_blocked(this.g.field, p, v)) continue; this.hurt(v, dmg * Math.min(1, 1.15 - d / R), by, 'blast'); } } }
+  blast(p, by, dmg, R, anti = 1) { dmg *= anti; for (const v of [...this.list]) { if (by && v.team === by.team) continue; const d = this.gap(v, p); if (d < R * .8) { if (d > .5 && g_blocked(this.g.field, p, v)) continue; this.hurt(v, dmg * Math.min(1, 1.15 - d / R), by, 'blast'); } } }
   destroy(v, by) {
     const g = this.g, p = v.pos; if (!v.alive) return; v.alive = false; v.hp = 0; this.list.splice(this.list.indexOf(v), 1); this.group.remove(v.m); this.stats.lost++; g.tickets[v.team] = Math.max(0, g.tickets[v.team] - v.spec.cost); if (by) by.kills = (by.kills ?? 0) + 1;
     g.fx.blast(p.x, p.y + 1, p.z, 4.2); g.fx.emit(p.x, p.y + 1, p.z, 20, TEAMS[v.team].flag, 9, .2, 1.1); g.sound('boom', p, 1.3); g.hooks.shake?.(p); const m = makeWreck(v.kind); m.position.copy(p); m.rotation.y = v.yaw; this.group.add(m); this.wrecks.push({ m, t: 0, vy: 0, vx: v.plane ? Math.sin(v.yaw) * 6 : 0, vz: v.plane ? Math.cos(v.yaw) * 6 : 0 });
@@ -184,7 +184,7 @@ export class Fleet {
   updateShots(dt) {
     const f = this.g.field; for (const s of [...this.shots]) {
       s.life -= dt; const p = s.mesh.position; if (s.type === 'bomb') { s.vel.y -= G * dt; s.mesh.quaternion.setFromUnitVectors(tmp.set(0, 0, 1), tmp2.copy(s.vel).normalize()); } const sp = s.vel.length(), d = tmp2.copy(s.vel).divideScalar(sp), far = sp * dt + .15, w = f.ray(p, d, far, .3); const a = this.ray(p, d, w, s.team), h = this.g.raySoldiers(p, d, a ? a.t : w, s.team), t = h ? h.t : a ? a.t : w;
-      if (h || a || w < far || s.life <= 0) { p.addScaledVector(d, Math.min(t, far)); this.group.remove(s.mesh); this.shots.splice(this.shots.indexOf(s), 1); this.g.explode(p, s.by, s.dmg, s.R); } else p.addScaledVector(s.vel, dt);
+      if (h || a || w < far || s.life <= 0) { p.addScaledVector(d, Math.min(t, far)); this.group.remove(s.mesh); this.shots.splice(this.shots.indexOf(s), 1); this.g.explode(p, s.by, s.dmg, s.R, ANTI[s.type]); } else p.addScaledVector(s.vel, dt);
     }
   }
   /** What a crew may shoot at with gun n: nearest visible first, with a taste for what the gun is good at. */
