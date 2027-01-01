@@ -83,7 +83,7 @@ On the whole floor, every room an army starts in has a war factory on the floor 
 - Losing a vehicle costs reinforcements: jeep 6, fighter 8, APC 10, bomber and transport 12, tank 16. A soldier costs 1; each army has 1600.
 - Vehicles take flags on the floor, in the shower and, over the wide cardboard ramp, on the low table. The airports on the furniture are for soldiers only: a brick stands on the ramps.
 - The APC brings a squad of five every 60 seconds, the transport one every 30 seconds, on parachutes. These soldiers do not come back and cost nothing.
-- Rockets, shells and bombs hurt everything. Against vehicles a tank's shell counts three times and a bomb four times, so about four shells or three bombs destroy a tank. Rifles and machine guns do little to armour and some damage to jeeps and planes. Your own shots, rockets and grenades do much more to vehicles than those of the computer's soldiers. A plane that touches a wall is turned away and loses a little health.
+- Rockets, shells and bombs hurt everything. Against vehicles a tank's shell and a rocket count three times and a bomb four times, so about four shells, four rockets or three bombs destroy a tank or an APC, and two of any of them a jeep. Rockets do the same damage as shells, whoever fires them; the computer's engineers take turns, so a vehicle gets one of theirs every 15 seconds at most. Rifles and machine guns do little to armour and some damage to jeeps and planes. Your own shots, rockets and grenades do much more to vehicles than those of the computer's soldiers. A plane that touches a wall is turned away and loses a little health.
 
 ## Controls
 

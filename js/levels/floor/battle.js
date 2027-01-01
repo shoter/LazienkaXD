@@ -10,7 +10,7 @@ export const HOLES = [
 ].map(h => ({ ...h, top: .14, hole: true }));
 
 export const LAYOUT = {
-  drain: 4, farsight: .35, push: 35, handicap: 0, grudge: 40, envy: 60, thrift: 6, edges: [.04, -.04, -.012, .095], wave: 12, raid: 220, covet: 65, // raid, covet: how much transports and soldiers prefer foreign buildings; wave: the fallen of an army come back together every 12 s; envy: how much the others go for the army with the most tickets; thrift: seconds by which an army short of them holds its men back; edges: what is made up that way for the worse corners
+  drain: 4, farsight: .35, push: 35, handicap: 0, grudge: 40, envy: 60, thrift: 6, edges: [.06, -.08, .045, .07], wave: 12, raid: 220, covet: 65, // raid, covet: how much transports and soldiers prefer foreign buildings; wave: the fallen of an army come back together every 12 s; envy: how much the others go for the army with the most tickets; thrift: seconds by which an army short of them holds its men back; edges: what is made up that way for the worse corners
   // War factories and airports: each has a flag of its own, and whoever holds that has the building. Nobody starts with one. turn: quarter turns; the gate and the end of the strip look to +z at 0.
   bases: { buildings: [
     { flag: 'M', type: 'factory', x: -1.15, z: -3.45, turn: 1 }, { flag: 'O', type: 'factory', x: 1.0, z: -1.74, turn: 0 }, { flag: 'Q', type: 'factory', x: -7.75, z: -1.42, turn: 1 }, { flag: 'S', type: 'factory', x: -4.88, z: -5.4, turn: 0 },

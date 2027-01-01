@@ -5,6 +5,7 @@ import { asleep } from './rooms.js';
 import { buildNav } from './nav.js';
 import { keep, Troops, makeSoldier, makeMedkit, makeAmmoBox } from './soldiers.js';
 import { WEAPONS, AIW, NADES, ROCKETS, KIT, AMMO, PACK, SELF, FIX, MIX, arms } from './classes.js';
+import { ANTI } from './vehicles/specs.js';
 import { TEAMS, teamOf, shapePath } from './teams.js';
 import { play, crowded, setRoom } from './audio.js';
 
@@ -221,7 +222,7 @@ export class Game {
     const mesh = new THREE.Mesh(Game.gg ||= keep(new THREE.SphereGeometry(.16, 12, 10).scale(1, 1.25, 1)), Game.rm ||= keep(new THREE.MeshStandardMaterial({ color: 0x4b5030, roughness: .5 }))); mesh.position.copy(from); mesh.castShadow = true; this.troops.add(mesh);
     this.shots.push({ type: 'nade', mesh, vel, life: 2.1, by: s, dmg: 105 });
   }
-  explode(p, by, dmg, R = 5, anti = 1) {
+  explode(p, by, dmg, R = 5, anti) {
     this.fx.blast(p.x, p.y, p.z, R * .7); this.sound('boom', p, 1.4); this.hooks.shake?.(p); this.fleet?.blast(p, by, dmg, R, anti);
     for (const s of this.soldiers) {
       if (!s.alive || s.vehicle || (s.team === by.team && s !== by)) continue; tmp2.set(s.pos.x, s.pos.y + .9, s.pos.z); const d = tmp2.distanceTo(p); if (d > R || this.field.slabBetween(p, tmp2)) continue; // a tabletop shields what is under it
@@ -243,7 +244,7 @@ export class Game {
         const g = f.heightNear(n.x, n.z, p.y) + .18; if (n.y < g) { if (g - p.y > .5) { s.vel.x *= -.4; s.vel.z *= -.4; n.x = p.x; n.z = p.z; } else { n.y = g; s.vel.y = Math.abs(s.vel.y) * .35; s.vel.x *= .65; s.vel.z *= .65; } }
         p.copy(n); s.mesh.rotation.x += dt * 9;
       }
-      if (boom) { this.explode(p, s.by, s.dmg); this.troops.remove(s.mesh); this.shots.splice(this.shots.indexOf(s), 1); }
+      if (boom) { this.explode(p, s.by, s.dmg, 5, s.type === 'rocket' ? ANTI.rocket : undefined); this.troops.remove(s.mesh); this.shots.splice(this.shots.indexOf(s), 1); }
     }
   }
 
@@ -396,6 +397,7 @@ export class Game {
     }
     if (s.shotT <= 0) {
       if (w.rocket && d < 6.5) { s.shotT = .5; return; }
+      if (w.rocket && t.veh) { if (this.time < t.rocketAt) { s.target = null; s.shotT = .5; return; } t.rocketAt = this.time + ROCKETS.turn; } // engineers take turns
       if (s.burst <= 0) s.burst = w.burst; s.burst--; s.shotT = s.burst > 0 ? w.rate : w.pause * rand(.7, 1.4);
       const from = this.muzzle(s), e = w.err * cfg.err * (t.isPlayer && t.speed > 4 ? 1.35 : 1), dir = V(t.pos.x, t.pos.y + (w.rocket ? .5 : 1.05), t.pos.z); if (t.veh && w.rocket) dir.addScaledVector(t.vel, d / 38); dir.sub(from).normalize(); dir.x += gauss() * e; dir.y += gauss() * e * .7; dir.z += gauss() * e; dir.normalize(); s.m.fire();
       if (w.rocket) { s.rockets--; this.care[s.team].rockets++; s.target = null; s.think = .8; this.rocket(s, from, dir, w.dmg); } else { this.hitscan(s, from, dir, w.dmg, 70); this.sound(w.sound, p, .55); }
@@ -405,7 +407,7 @@ export class Game {
   /** Whether a soldier would rather shoot at a vehicle: rockets are for those, and the others take on soft ones when nobody is about. */
   armour(s, t, range) {
     const rocket = s.role === 'engineer' && s.rockets > 0; if (t && !rocket && !(s.role === 'rifleman' && s.i % 3 === 0 && Math.random() < .3)) return t; const c = [];
-    for (const v of this.fleet.list) { if (v.team === s.team) continue; const d = v.pos.distanceTo(s.pos), soft = v.spec.armour.bullet > .15; if (d < (rocket ? 46 : range) && (rocket ? d > 6 : soft)) c.push([d * (v === s.target ? .6 : 1), v]); } c.sort((a, b) => a[0] - b[0]);
+    for (const v of this.fleet.list) { if (v.team === s.team) continue; const d = v.pos.distanceTo(s.pos), soft = v.spec.armour.bullet > .15; if (d < (rocket ? 46 : range) && (rocket ? d > 6 && !(this.time < v.rocketAt) : soft)) c.push([d * (v === s.target ? .6 : 1), v]); } c.sort((a, b) => a[0] - b[0]);
     for (let i = 0; i < Math.min(3, c.length); i++) if (this.sees(s, c[i][1])) return c[i][1]; return t;
   }
   /** What a computer soldier holds: an engineer takes the launcher for vehicles and groups, the tool for repairs and the rifle for the rest. */
