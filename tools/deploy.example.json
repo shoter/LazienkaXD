@@ -1,0 +1,5 @@
+{
+  "host": "game.example.org",
+  "port": 22,
+  "user": "deploy"
+}

@@ -14,6 +14,23 @@ https://shoter.github.io/LazienkaXD/
 
 Every push to `main` deploys there through `.github/workflows/pages.yml`. There is no build step.
 
+## Host it for several players
+
+The version on GitHub Pages is always for one player. The same files with the server in `server/` make a version where up to 16 people share a battle, one room for every level. They pick a name, a level, an army and a class; the computer plays all other soldiers, a new player takes over one of them, and whoever leaves gives the soldier back. A new match starts 15 seconds after the last one ends.
+
+    docker compose up -d --build      # then open https://localhost:22138
+
+Without Docker, with Node 24: `cd server`, `npm ci`, `node main.js`, then https://localhost:8443.
+
+- **One port, HTTPS only** (22138). The certificate is self-signed and made at the first start, so browsers warn once: choose "Advanced" and go on. It stays in the data volume and is renewed a month before it runs out.
+- **Settings** go into a file `.env` next to `compose.yaml`; `.env.example` lists them: port, host names for the certificate, a password to join, rooms, limits, chat.
+- **Deploy to a server** that has Docker: copy `tools/deploy.example.json` to `tools/deploy.local.json`, fill in host, SSH port and user, then run `./tools/Deploy.ps1` in PowerShell 7. The same command updates it later. It asks for the SSH password once and keeps it in Windows Credential Manager for a week. Git ignores the local file. Open the port in the server's firewall if it has one.
+- **Limits:** 16 players in a room, 64 on the server and 16 from one address; `.env` changes them. The difficulty cannot be chosen there. Whoever does nothing for four minutes loses the place.
+- **Needs** about 450 MB of memory and a fifth of a fast processor core for a full room on the whole floor; a room that nobody is in costs no processor time and is closed after five minutes. A player gets about 10 KB a second.
+- **Keys** besides the usual ones: hold Tab for the list of players, T to write to everyone.
+
+`DESIGN.md` explains how server and client work together.
+
 ## Levels
 
 | Level | Ways up | Watch out for |

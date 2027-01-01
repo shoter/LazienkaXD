@@ -1,0 +1,45 @@
+# LazienkaXD with other players, in Docker:
+#
+#   docker compose up -d --build     # then open https://localhost:22138
+#   docker compose logs -f
+#   docker compose down              # keeps the data volume; `down -v` deletes it
+#
+# The server speaks HTTPS only, on one port, with a self-signed certificate (browsers warn once). The certificate is the only
+# thing it stores, in the `lazienkaxd_lazienkaxd-data` volume, so that a new version keeps it. The fixed project name keeps the
+# name of the volume independent of the directory this file is in. Settings go into a file .env next to this one: see .env.example.
+
+name: lazienkaxd
+
+services:
+  lazienkaxd:
+    build: .
+    image: ${LXD_IMAGE:-lazienkaxd}
+    restart: unless-stopped
+    ports:
+      - "${LXD_PORT:-22138}:8443"
+    volumes:
+      - lazienkaxd-data:/data
+    environment:
+      LXD_HOST_NAMES: ${LXD_HOST_NAMES:-}
+      LXD_PASSWORD: ${LXD_PASSWORD:-}
+      LXD_ROOMS: ${LXD_ROOMS:-}
+      LXD_ROOM_PLAYERS: ${LXD_ROOM_PLAYERS:-}
+      LXD_MAX_CONNECTIONS: ${LXD_MAX_CONNECTIONS:-}
+      LXD_MAX_PER_ADDRESS: ${LXD_MAX_PER_ADDRESS:-}
+      LXD_CHAT: ${LXD_CHAT:-}
+      LXD_TICKETS: ${LXD_TICKETS:-}
+    read_only: true
+    tmpfs:
+      - /tmp:size=16m
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    mem_limit: ${LXD_MEMORY:-1200m}
+    pids_limit: 200
+    cpu_shares: 512 # when the machine is busy, others on it go first
+    stop_grace_period: 5s
+    logging:
+      driver: json-file
+      options: { max-size: 5m, max-file: "3" }
+
+volumes:
+  lazienkaxd-data:

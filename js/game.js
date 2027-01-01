@@ -460,7 +460,11 @@ export class Game {
       for (const s of this.around(k.pos.x, k.pos.z, KIT.r)) if (s.alive && s.team === k.team && !s.vehicle && s.hp < 100 && s.kitF !== now && Math.abs(s.pos.y - k.pos.y) < 2 && Math.hypot(s.pos.x - k.pos.x, s.pos.z - k.pos.z) < KIT.r) { s.kitF = now; const add = Math.min(100 - s.hp, KIT.heal * dt); s.hp += add; this.care[k.team].healed += add; if (beat && shown) this.fx.emit(s.pos.x, s.pos.y + 1.2, s.pos.z, 2, 0x9dff9a, 1.6, .09, .7, .8, -2); }
     }
     for (const m of [this.rings, this.glows]) { m.count = n; m.visible = n > 0; m.instanceMatrix.needsUpdate = m.instanceColor.needsUpdate = true; } this.rings.material.opacity = .7 + Math.sin(now * 4) * .2;
-    const pl = this.player; if (!pl.isPlayer || !pl.alive) return; for (const k in pl.refill) if (pl.refill[k]) { const a = pl.ammo[k], w = WEAPONS[k]; if (a[1] >= w.reserve) pl.refill[k] = w.refill; else if ((pl.refill[k] -= dt) <= 0) { a[1]++; pl.refill[k] = w.refill; } }
+    this.restock(this.player, dt);
+  }
+  /** A player's spare rounds and grenades come back. */
+  restock(pl, dt) {
+    if (!pl.isPlayer || !pl.alive) return; for (const k in pl.refill) if (pl.refill[k]) { const a = pl.ammo[k], w = WEAPONS[k]; if (a[1] >= w.reserve) pl.refill[k] = w.refill; else if ((pl.refill[k] -= dt) <= 0) { a[1]++; pl.refill[k] = w.refill; } }
     if (pl.nades >= NADES.max) pl.nadeBack = NADES.refill; else if ((pl.nadeBack -= dt) <= 0) { pl.nades++; pl.nadeBack = NADES.refill; }
   }
   toggleSquad() {
@@ -507,8 +511,7 @@ export class Game {
       let o = p.owner; if (p.cap >= 1) o = p.side; else if (o >= 0 && (p.side !== o || p.cap <= 0)) o = -1;
       if (o !== p.owner) { const prev = p.owner; p.owner = o; this.paintFlag(p); this.hooks.point?.(p, prev); if (o >= 0) for (const s of this.soldiers) if (s.goal === p) s.goalT = Math.min(s.goalT, rand(1, 6)); }
       if (p.owner >= 0) own[p.owner]++;
-      if (this.world.plan && !this.world.plan.shows(p.x, p.z)) continue;
-      const pos = p.cloth.geometry.attributes.position; for (let i = 0; i < pos.count; i++) { const x = pos.getX(i) + 1.2; pos.setZ(i, Math.sin(x * 2.6 - this.time * 5) * .13 * x); } pos.needsUpdate = true; p.cloth.geometry.computeVertexNormals();
+      this.wave(p);
     }
     this.own = own; if (this.over) return;
     // Every side with fewer flags than the one with the most loses reinforcements, the faster the more it lacks.
@@ -519,6 +522,11 @@ export class Game {
     const left = this.sides.filter(t => this.live[t]);
     if (left.length < 2 || this.player.isPlayer && !this.live[this.me]) { this.over = true; this.winner = left.sort((a, b) => this.tickets[b] - this.tickets[a] || own[b] - own[a])[0] ?? -1; this.hooks.over?.(this.winner === this.me); return; }
     for (const t of out) this.retire(t);
+  }
+  /** A flag's cloth in the wind. */
+  wave(p) {
+    if (this.world.plan && !this.world.plan.shows(p.x, p.z)) return;
+    const pos = p.cloth.geometry.attributes.position; for (let i = 0; i < pos.count; i++) { const x = pos.getX(i) + 1.2; pos.setZ(i, Math.sin(x * 2.6 - this.time * 5) * .13 * x); } pos.needsUpdate = true; p.cloth.geometry.computeVertexNormals();
   }
   /** A side without reinforcements is out: its soldiers melt where they stand and its flags fall. */
   retire(t) {

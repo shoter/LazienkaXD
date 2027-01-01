@@ -11,11 +11,14 @@ import { splitShadows } from './shadows.js';
 import { TEAMS, teamOf, fill } from './teams.js';
 import { LevelMap } from './map.js';
 import { DeployScreen } from './deploy.js';
+import { Control } from './control.js';
 import { FX } from './fx.js';
 import { keep } from './soldiers.js';
 import { initAudio, play, toggleMute } from './audio.js';
 
 const $ = id => document.getElementById(id), V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z), clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+/** The hosted version marks its page. Only there anything of multiplayer is loaded; game.link is set while the player is in a battle on the server. */
+const net = $('online') ? await import('./net/client.js') : null;
 let renderer;
 try { renderer = new THREE.WebGLRenderer({ canvas: $('view'), antialias: true, powerPreference: 'high-performance' }); }
 catch (e) { $('boot').textContent = 'This game needs WebGL, and this browser could not start it. Turn on hardware acceleration and reload.'; throw e; }
@@ -25,7 +28,7 @@ renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadow
 const camera = new THREE.PerspectiveCamera(70, 1, .1, 220);
 const surroundings = () => { const pm = new THREE.PMREMGenerator(renderer), t = pm.fromScene(new RoomEnvironment(), .04).texture; pm.dispose(); return t; }; let environment = surroundings();
 /** The loaded level. world is null until the first one is ready, and between two levels. */
-let world = null, field, game, pl, fx, chart; splitShadows(renderer, () => world?.shadow);
+let world = null, field, game, pl, fx, chart, hands; splitShadows(renderer, () => world?.shadow);
 // The driver was reset, or the browser took the graphics card away: three.js sends shapes and textures again by itself, the rest is made anew.
 $('view').addEventListener('webglcontextrestored', () => { splitShadows(renderer, () => world?.shadow); environment = surroundings(); if (world) { world.scene.environment = environment; world.shadow.forget(); tune(); } });
 /** Bring sharpness, shadows and soldiers in line with a step of quality.js. */
@@ -67,11 +70,13 @@ const hooks = {
     if (state === 'menu') return; const r = el('div', by?.isPlayer || v.driver ? 'mine' : ''), a = el('b', teamOf(by?.team ?? v.team).key, by?.name ?? ''), b = el('b', teamOf(v.team).key, v.name), m = el('i', '', 'destroyed'); r.append(...by ? [a, m, b] : [b, m]); line('feed', 5, r, 5000);
     if (by?.isPlayer) { play('kill', 1); killT = .5; say(`${v.spec.label} destroyed: the ${TEAMS[v.team].name} army loses ${v.spec.cost}`); } else if (v.team === game.me && (v.driver || live())) say(`We lost a ${v.spec.noun}: ${v.spec.cost} reinforcements`);
   },
-  spawned(s) { yaw = s.yaw - Math.PI; pitch = -.06; }, over(win) { const g = game; setTimeout(() => { if (g === game) finish(win); }, 1200); },
+  spawned(s) { yaw = s.yaw - Math.PI; pitch = -.06; }, arrived: ride => arrive(ride), refused: text => deploy.note(text), again: () => start(), dropped: () => leave(),
+  drafted(title, text) { pl = game.player; takeSides(); deploy.attach(game, chart); opening = false; choose(title, text); },
+  over(win) { const g = game; setTimeout(() => { if (g === game) finish(win); }, 1200); },
 };
 
 // ---------------------------------------------------------------- input
-const keys = new Set(); let yaw = 0, pitch = 0, firing = false, clicked = false, aiming = false, fireT = 0, recoil = 0, fov = 70, stepD = 0;
+const keys = new Set(); let yaw = 0, pitch = 0, firing = false, clicked = false, aiming = false, fov = 70;
 const locked = () => document.pointerLockElement === $('view');
 function lock() { try { const r = $('view').requestPointerLock(); r?.catch?.(() => {}); } catch { /* the resume card stays available */ } }
 document.addEventListener('pointerlockchange', () => { if (!locked() && state === 'play') pause(); });
@@ -101,36 +106,9 @@ function use(q) {
   if (q.act === 'kit') { if (game.putKit(pl)) say('Medkit down: it heals everyone in the circle', TEAMS[game.me].key); else if (game.time < pl.kitAt) say(`The next medkit needs ${Math.ceil(pl.kitAt - game.time)} more seconds`); return; }
   if (pl.hp >= 100) say('You are not hurt'); else if (game.bandage(pl)) { pl.reloadT = 0; } else if (game.time < pl.selfAt) say(`The next bandage needs ${Math.ceil(pl.selfAt - game.time)} more seconds`);
 }
-function swap(w) { if (pl.weapon === w) return; pl.weapon = w; pl.reloadT = 0; fireT = .3; pl.m.setKind(w); play('click', .7); if (!pl.ammo[w][0]) reload(); } // the tool has nothing to load
-function reload() { const w = WEAPONS[pl.weapon], a = pl.ammo[pl.weapon]; if (pl.reloadT > 0 || a[0] >= w.mag || a[1] <= 0) return; pl.reloadT = w.reload; play('reload', .8); }
-const aimDir = V(), aimPt = V(), camPos = V();
-function nade() { if (pl.nades <= 0) return; pl.nades--; const from = V(pl.pos.x, pl.pos.y + 1.7, pl.pos.z); game.grenade(pl, from, aimDir.clone().multiplyScalar(19).add(V(0, 5.5, 0))); play('click', .8); }
-function shoot() {
-  const w = WEAPONS[pl.weapon], a = pl.ammo[pl.weapon];
-  if (pl.reloadT > 0 || fireT > 0) return; if (a[0] <= 0) { play('click', .6); fireT = .25; reload(); return; }
-  a[0]--; fireT = w.rate; pl.m.fire(); const from = game.muzzle(pl);
-  // Something solid between muzzle and target point: fire from the head instead of into cover.
-  const d = aimPt.clone().sub(from), l = d.length(); if (l < 1.5) d.copy(aimDir); else { d.divideScalar(l); if (field.ray(from, d, Math.min(l - .4, 3), .15) < Math.min(l - .4, 3)) { from.set(pl.pos.x, pl.pos.y + 1.75, pl.pos.z); d.copy(aimPt).sub(from).normalize(); } }
-  const sp = (aiming ? (w.zoomSpread ?? w.spread * .4) : w.spread) * (pl.speed > 1 ? 1.5 : 1); d.x += (Math.random() - .5) * 2 * sp; d.y += (Math.random() - .5) * 2 * sp; d.z += (Math.random() - .5) * 2 * sp; d.normalize();
-  if (w.rocket) game.rocket(pl, from, d, w.dmg); else { game.hitscan(pl, from, d, w.dmg, 130); play(w.sound, .8); fx.emit(from.x, from.y, from.z, 2, 0xffd36b, 2, .08, .08, .2, 0); }
-  recoil += w.recoil; shake = Math.max(shake, w.recoil * 5); if (a[0] <= 0) reload();
-}
-
-const io = { keys, aimPt, yaw: 0, pitch: 0, fire: false, aim: false };
-function updatePlayer(dt) {
-  if (pl.vehicle) { io.yaw = yaw; io.pitch = pitch; io.fire = firing || clicked; io.aim = aiming; game.fleet.cockpit.drive(pl.vehicle, io, dt); yaw = io.yaw; pitch = io.pitch; clicked = false; pl.speed = 0; return; }
-  if (!pl.alive || pl.downT > 0) { clicked = false; return; } const run = keys.has('ShiftLeft') && !aiming && !firing;
-  let f = (keys.has('KeyW') || keys.has('ArrowUp')) - (keys.has('KeyS') || keys.has('ArrowDown')), r = (keys.has('KeyD') || keys.has('ArrowRight')) - (keys.has('KeyA') || keys.has('ArrowLeft'));
-  const l = Math.hypot(f, r) || 1, sp = (run && f > 0 ? 9 : aiming ? 3.4 : 6.2) * game.slowAt(pl.pos); f /= l; r /= l;
-  const vx = (-Math.sin(yaw) * f + Math.cos(yaw) * r) * sp, vz = (-Math.cos(yaw) * f - Math.sin(yaw) * r) * sp, k = Math.min(1, dt * (pl.grounded ? 14 : 4)); pl.vel.x += (vx - pl.vel.x) * k; pl.vel.z += (vz - pl.vel.z) * k;
-  if (keys.has('Space') && pl.grounded) { pl.vel.y = 9; pl.grounded = false; }
-  const x = pl.pos.x, z = pl.pos.z; game.move(pl, pl.vel.x, pl.vel.z, dt); pl.speed = Math.hypot(pl.pos.x - x, pl.pos.z - z) / dt; pl.backwards = f < 0;
-  if (pl.grounded) { stepD += pl.speed * dt; if (stepD > 2.4) { stepD = 0; const wet = game.slowAt(pl.pos) < 1; play(wet ? 'splash' : 'step', wet ? .4 : .5); if (wet) fx.emit(pl.pos.x, .1, pl.pos.z, 5, 0xbfe3ef, 3, .07, .4, .9); } }
-  pl.yaw = yaw + Math.PI; pl.pitch = pitch; recoil *= Math.exp(-dt * 9); fireT -= dt;
-  if (pl.reloadT > 0 && (pl.reloadT -= dt) <= 0) { const w = WEAPONS[pl.weapon], a = pl.ammo[pl.weapon], n = Math.min(w.mag - a[0], a[1]); a[0] += n; a[1] -= n; }
-  if (pl.healT > 0) { clicked = false; return; }
-  if (WEAPONS[pl.weapon].tool) { const v = firing && game.broken(pl, pl.yaw); pl.fixing = !!v && game.repair(pl, v, dt); } else if (firing && WEAPONS[pl.weapon].auto || clicked) shoot(); clicked = false;
-}
+const swap = w => hands.press(pl, 'weapon', w), reload = () => hands.press(pl, 'reload'), nade = () => hands.press(pl, 'nade');
+const aimDir = V(), aimPt = V(), camPos = V(), q = { keys, aimPt, yaw: 0, pitch: 0, fire: false, click: false, aim: false };
+function updatePlayer(dt) { const ride = pl.vehicle; Object.assign(q, { yaw, pitch, fire: firing, click: clicked, aim: aiming }); hands.step(pl, q, dt); clicked = false; if (ride) { yaw = q.yaw; pitch = q.pitch; } }
 
 const right = V(), head = V(), want = V(), look = V(), SIDES = [V(1), V(-1), V(0, 0, 1), V(0, 0, -1)];
 function updateCamera(dt, t) {
@@ -139,7 +117,7 @@ function updateCamera(dt, t) {
     p.y = Math.max(p.y, field.heightNear(p.x, p.z, p.y) + 1.5); pl.m.hide = false; pl.m.aim = undefined; right.set(1, 0, 0); return;
   }
   const ride = pl.vehicle, scope = !ride && aiming && pl.weapon === 'sniper' && pl.alive && pl.reloadT <= 0, wantF = ride ? ride.plane ? 76 : aiming && !ride.spec.guns[1] ? 45 : 70 : aiming && pl.alive ? WEAPONS[pl.weapon].zoom : keys.has('ShiftLeft') && pl.speed > 7 ? 76 : 70; fov += (wantF - fov) * Math.min(1, dt * 14); camera.fov = fov; camera.updateProjectionMatrix();
-  const pt = clamp(pitch + recoil, -1.4, 1.4); aimDir.set(-Math.sin(yaw) * Math.cos(pt), Math.sin(pt), -Math.cos(yaw) * Math.cos(pt)); right.set(Math.cos(yaw), 0, -Math.sin(yaw));
+  const pt = clamp(pitch + hands.recoil, -1.4, 1.4); aimDir.set(-Math.sin(yaw) * Math.cos(pt), Math.sin(pt), -Math.cos(yaw) * Math.cos(pt)); right.set(Math.cos(yaw), 0, -Math.sin(yaw));
   head.set(pl.pos.x, pl.pos.y + 1.85, pl.pos.z); let dist = pl.alive ? (aiming ? 2.3 : 4) : 6; const side = aiming ? .65 : .85;
   if (ride) head.copy(game.fleet.cockpit.camera(ride, camPos, aimDir, aiming && !ride.plane && !ride.spec.guns[1]));
   else if (scope) camPos.copy(head).addScaledVector(aimDir, .3);
@@ -223,16 +201,17 @@ function drawArrows() { if (!arrows) return; let n = 0; if (live()) for (const s
 function show(name) { for (const s of ['menu', 'pause', 'over', 'deploy']) $(s).hidden = s !== name; $('hud').hidden = !!name && name !== 'pause' && name !== 'deploy'; document.body.classList.toggle('playing', !name); document.body.classList.toggle('choosing', name === 'deploy' || name === 'pause' && back === 'deploy'); }
 async function start() {
   initAudio(); clearTimeout(pickT); if (!await loadLevel(picked) || live()) return;
-  game.diff = DIFF[diffName]; $('feed').replaceChildren(); $('log').replaceChildren(); game.reset(true, side()); pl = game.player; takeSides(); keys.clear(); firing = clicked = aiming = false; fireT = .3; hurtT = shake = 0; back = 'play'; deploy.attach(game, chart); opening = true;
+  game.diff = DIFF[diffName]; $('feed').replaceChildren(); $('log').replaceChildren(); if (!net) game.reset(true, side()); else if (!await net.enlist(game, picked, side())) return; pl = game.player; takeSides(); keys.clear(); firing = clicked = aiming = false; hands.reset(); hurtT = shake = 0; back = 'play'; deploy.attach(game, chart); opening = true;
   choose('Where do we start?', game.teams > 2 ? 'Hold more flags than the others. The last army standing wins.' : fill('Hold the flags and drain the {foe} army’s reinforcements.', game.me));
 }
 /** Open the deploy screen. The state changes first, or giving the mouse back would count as leaving the game. */
 function choose(title, text) { state = 'deploy'; keys.clear(); firing = clicked = aiming = false; $('scope').hidden = true; $('dead').hidden = true; show('deploy'); if (locked()) document.exitPointerLock(); drawTally(); deploy.open(title, text); }
 /** The player's soldier goes in, at a flag or at the base. */
-function enter(p, ride) { const first = opening; game.role = deploy.role; if (!(ride ? game.fleet.deploy(ride.kind, ride.yard) : game.deploy(p))) { if (ride) deploy.note('Something blocks that building. Try again or pick another.'); return; } opening = false; state = 'play'; show(null); lock(); if (first) say(game.teams > 2 ? 'Take the flags before the others do' : fill('Hold the flags. Drain the {foe} army’s reinforcements', game.me), TEAMS[game.me].key); else if (!ride && deploy.lost && deploy.choice !== deploy.wish) say(deploy.lost); deploy.lost = ''; }
+function enter(p, ride) { game.role = deploy.role; if (game.link) { game.link.deploy(p, ride); return; } if (!(ride ? game.fleet.deploy(ride.kind, ride.yard) : game.deploy(p))) { if (ride) deploy.note('Something blocks that building. Try again or pick another.'); return; } arrive(ride); }
+function arrive(ride) { const first = opening; opening = false; if (state === 'paused') { back = 'play'; return; } state = 'play'; show(null); lock(); if (first) say(game.teams > 2 ? 'Take the flags before the others do' : fill('Hold the flags. Drain the {foe} army’s reinforcements', game.me), TEAMS[game.me].key); else if (!ride && deploy.lost && deploy.choice !== deploy.wish) say(deploy.lost); deploy.lost = ''; }
 function pause() { back = state; state = 'paused'; keys.clear(); firing = aiming = false; show('pause'); }
 function resume() { initAudio(); state = back; if (back === 'deploy') { show('deploy'); deploy.layout(); $('dgo').focus({ preventScroll: true }); } else { show(null); lock(); } }
-function leave() { game.reset(false); state = 'menu'; back = 'play'; opening = false; $('scope').hidden = true; show('menu'); $('levels').querySelector(':checked')?.focus(); }
+function leave() { net?.leave(); game.reset(false); state = 'menu'; back = 'play'; opening = false; $('scope').hidden = true; show('menu'); $('levels').querySelector(':checked')?.focus(); }
 function finish(win) {
   if (game.over && state === 'menu') game.reset(false); // the battle behind the menu starts over
   if (!game.over || (!live() && state !== 'paused')) return; // left the battle in the meantime
@@ -279,7 +258,7 @@ async function loadLevel(id) {
   try {
     const level = await fetchLevel(id); await new Promise(r => setTimeout(r, 30)); // let the button repaint before the build blocks the page
     if (n !== wanted) return false;
-    const going = () => n === wanted; unload(); const w = await buildStage(level, environment, async done => { $('play').textContent = `Setting up the rooms… ${Math.round(done * 90)}%`; await new Promise(r => setTimeout(r)); return n === wanted; }); if (!w) return false; field = w.field; fx = new FX(w.scene, field, (level.teams ?? 2) * (level.teamSize ?? 12) > 60); game = new Game(w.scene, w, fx, hooks); if (game.crowd) fx.skip = (x, z) => w.plan && !w.plan.shows(x, z) || Math.hypot(x - camera.position.x, z - camera.position.z) > 110; fed = 0; pl = game.player; w.shadow.only = game.ranks.shades; renderer.toneMappingExposure = level.lighting.exposure; camera.far = (level.far ?? 11) * S; camera.updateProjectionMatrix();
+    const going = () => n === wanted; unload(); const w = await buildStage(level, environment, async done => { $('play').textContent = `Setting up the rooms… ${Math.round(done * 90)}%`; await new Promise(r => setTimeout(r)); return n === wanted; }); if (!w) return false; field = w.field; fx = new FX(w.scene, field, (level.teams ?? 2) * (level.teamSize ?? 12) > 60); game = new (net?.Mirror ?? Game)(w.scene, w, fx, hooks); hands = new (net?.Hands ?? Control)(game, { play, kick(w) { shake = Math.max(shake, w.recoil * 5); } }); if (game.crowd) fx.skip = (x, z) => w.plan && !w.plan.shows(x, z) || Math.hypot(x - camera.position.x, z - camera.position.z) > 110; fed = 0; pl = game.player; w.shadow.only = game.ranks.shades; renderer.toneMappingExposure = level.lighting.exposure; camera.far = (level.far ?? 11) * S; camera.updateProjectionMatrix();
     drops = w.drips.map((l, i) => { const m = new THREE.Mesh(dropGeo, dropMat); m.visible = false; w.scene.add(m); return { l, m, wait: 1 + i * .7, v: 0 }; });
     world = w; tune(); setupHud(); setupArrows(); world = null; $('play').textContent = 'Setting up the picture…'; const own = game; own.ranks.draw([], camera);
     if (!await warmUp(renderer, w, camera, own.fleet?.samples() ?? [], going)) { own.dispose(); w.dispose(); renderer.renderLists.dispose(); if (game === own) { game = pl = fx = field = chart = arrows = null; drops = []; marks = []; } return false; } world = w;
@@ -313,8 +292,8 @@ let last = performance.now(), clock = 0, mapT = 0;
 let free = null; // debug camera
 function frame(now) {
   requestAnimationFrame(frame); const raw = (now - last) / 1000, dt = clamp(raw, .001, .05); last = now; if (!world) return;
-  if (state !== 'paused') {
-    clock += dt; if (state === 'play') updatePlayer(dt); game.listener.copy(camera.position); game.listenRight = right; game.echo(); if (!opening) game.update(dt); world.update(dt, clock); updateDrops(dt); fx.update(dt); updateCamera(dt, clock); drawArrows(); if (live() && !opening) spot(); if (state === 'play') drawHud();
+  if (state !== 'paused' || game.link) {
+    clock += dt; if (state === 'play') updatePlayer(dt); game.listener.copy(camera.position); game.listenRight = right; game.echo(); if (!opening || game.link) game.update(dt); world.update(dt, clock); updateDrops(dt); fx.update(dt); updateCamera(dt, clock); drawArrows(); if (live() && !opening && !game.link) spot(); if (state === 'play') drawHud(); net?.draw(game, camera, state);
     if (state === 'play' && !pl.alive && !game.over && (deadT += dt) > 1.1) choose($('deadby').textContent, 'Pick where the next soldier comes in.');
     if (state === 'deploy') { drawTally(); deploy.tick(); }
     hitT -= dt; hurtT -= dt; killT -= dt; shake = Math.max(0, shake - dt * 2.4);

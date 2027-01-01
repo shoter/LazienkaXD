@@ -1,0 +1,9 @@
+{
+  "name": "lazienkaxd-server",
+  "private": true,
+  "type": "module",
+  "description": "Hosts LazienkaXD for several players",
+  "engines": { "node": ">=24" },
+  "scripts": { "start": "node main.js" },
+  "dependencies": { "ws": "8.23.4" }
+}

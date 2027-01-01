@@ -71,12 +71,16 @@ export class Fleet {
     this.own(); const ride = this.g.player.vehicle;
     for (const y of this.yards) {
       if (!ride) y.model.visible = true; // cockpit.clear() may have hidden it
-      y.lift = Math.max(0, y.lift - dt); if (y.door) { const want = y.lift > .3 ? y.model.userData.lift ?? 3 : 0; y.up = (y.up ?? 0) + (want - (y.up ?? 0)) * Math.min(1, dt * 5); y.door.position.y = y.shut + y.up; }
-      for (const s of y.model.userData.spin ?? []) if (y.owner >= 0) s.rotation.y += dt * 1.5; const crane = y.model.userData.crane; if (crane && y.owner >= 0) crane.rotation.y = Math.sin(this.g.time * .35 + y.n) * .7;
+      this.stir(y, dt);
       if (y.owner < 0 || !this.g.live[y.owner] || (y.timer -= dt) > 0) continue; const kinds = this.wanted(y); if (!kinds.length) { y.timer = 5; continue; }
       const kind = pick(kinds), at = this.gate(y, kind, 5); if (!at || this.specs[kind].plane && this.list.some(v => v.pos.distanceTo(tmp.set(at.x, at.y, at.z)) < 9)) { y.timer = 1.5; continue; } // something stands in the way: soon again
       y.timer = this.def.interval; this.roll(y, this.make(kind, y.owner, at)); this.g.hooks.built?.(y, kind);
     }
+  }
+  /** What moves about a building: door, fans, crane. */
+  stir(y, dt) {
+    y.lift = Math.max(0, y.lift - dt); if (y.door) { const want = y.lift > .3 ? y.model.userData.lift ?? 3 : 0; y.up = (y.up ?? 0) + (want - (y.up ?? 0)) * Math.min(1, dt * 5); y.door.position.y = y.shut + y.up; }
+    for (const s of y.model.userData.spin ?? []) if (y.owner >= 0) s.rotation.y += dt * 1.5; const crane = y.model.userData.crane; if (crane && y.owner >= 0) crane.rotation.y = Math.sin(this.g.time * .35 + y.n) * .7;
   }
   /** Comes out of the hall, or runs down the strip. */
   roll(y, v) {

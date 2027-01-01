@@ -1,0 +1,5 @@
+# Hosted version: packages, settings and where it is deployed to
+node_modules/
+.env
+tools/deploy.local.json
+server/data/
