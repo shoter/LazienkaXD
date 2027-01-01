@@ -17,6 +17,6 @@ export function loadFiles(root, online) {
     }
     const file = { type: TYPES[path.extname(f)], etag: `"${sha(body).digest('base64url').slice(0, 20)}"`, plain: body, br: brotliCompressSync(body, { params: { [constants.BROTLI_PARAM_QUALITY]: 9 } }), gzip: gzipSync(body) }; files.set('/' + f, file); if (f === 'index.html') files.set('/', file);
   }
-  const policy = host => `default-src 'none'; script-src 'self' ${map}; style-src 'self'; img-src 'self' data: blob:; worker-src 'self' blob:; connect-src 'self'${host ? ` wss://${host}` : ''}; base-uri 'none'; form-action 'self'; frame-ancestors 'none'`;
+  const policy = (host, port) => `default-src 'none'; script-src 'self' ${map}; style-src 'self'; img-src 'self' data: blob:; worker-src 'self' blob:; connect-src 'self'${host ? ` wss://${host}:${port} https://${host}:${port}` : ''}; base-uri 'none'; form-action 'self'; frame-ancestors 'none'`;
   return { files, version, policy };
 }

@@ -1,4 +1,4 @@
-// The hosted version of the game: one HTTPS port for the page and for the players' sockets. Every room runs in a thread of its own (room.js) and only while somebody is in it.
+// The hosted version of the game: one HTTPS port for the page, another one for the players' sockets, both with the same self-signed certificate. Every room runs in a thread of its own (room.js) and only while somebody is in it.
 import { createServer } from 'node:https';
 import { timingSafeEqual, createHash, randomInt } from 'node:crypto';
 import { Worker } from 'node:worker_threads';
@@ -14,7 +14,7 @@ import { MAX_TEXT, MAX_BYTES, ROLES as roles, KINDS as kinds } from '../js/net/p
 const ROOT = path.resolve(import.meta.dirname, '..'), log = text => console.log(`${new Date().toISOString()} ${text}`), CERTS = path.join(path.resolve(config.data), 'https');
 const ROLES = new Set(roles), KINDS = new Set(kinds);
 const HELLO = 10000, STUCK = 15000, FULL = 256 * 1024, CLOSE_ROOM = 60000; // ms to say who you are; ms a line may be jammed; bytes waiting until it counts as jammed; ms until an empty room is given up
-const site = loadFiles(ROOT, { chat: config.chat, password: !!config.password, admin: !!config.admin }), hash = s => createHash('sha256').update(s).digest(), secret = hash(config.password), master = hash(config.admin);
+const site = loadFiles(ROOT, { chat: config.chat, password: !!config.password, admin: !!config.admin, port: config.gameAt }), hash = s => createHash('sha256').update(s).digest(), secret = hash(config.password), master = hash(config.admin);
 
 // ---------------------------------------------------------------- limits
 /** So many per second, and a few more at once. */
@@ -53,13 +53,15 @@ const list = () => JSON.stringify({ rooms: rooms.map(r => ({ id: r.id, level: r.
 const BASE = { 'X-Content-Type-Options': 'nosniff', 'X-Frame-Options': 'DENY', 'Referrer-Policy': 'no-referrer', 'Cross-Origin-Opener-Policy': 'same-origin', 'Cross-Origin-Resource-Policy': 'same-origin', 'Permissions-Policy': 'camera=(), microphone=(), geolocation=(), payment=(), usb=()' }; // no Strict-Transport-Security: with a self-signed certificate it would lock visitors out
 /** Whether our own page asks. */
 const fromUs = (req, host) => req.headers.origin?.toLowerCase() === `https://${host}`.toLowerCase().replace(/:443$/, '');
+/** The same for the game's port, where the page is a stranger: same machine, and the port of the page. */
+const fromPage = req => { const host = hostOf(req).replace(/:\d+$/, '').toLowerCase(); return !!host && req.headers.origin?.toLowerCase() === `https://${host}${config.pageAt === 443 ? '' : `:${config.pageAt}`}`; };
 const hostOf = req => /^[a-z0-9.-]{1,253}(:\d{1,5})?$|^\[[0-9a-f:]{2,45}\](:\d{1,5})?$/i.test(req.headers.host ?? '') ? req.headers.host : '';
 function answer(req, res) {
   const say = (code, body = '', head = {}) => { res.writeHead(code, { ...BASE, 'Content-Type': 'text/plain; charset=utf-8', 'Content-Length': Buffer.byteLength(body), 'Cache-Control': 'no-store', ...head }); res.end(req.method === 'HEAD' ? undefined : body); };
   const who = visitor(addressOf(req.socket)); if (!who.asks.take()) { req.resume(); return say(429, 'Too many requests', { 'Retry-After': '5' }); } if (config.admin && req.method === 'POST' && req.url === '/admin') return order(req, who, say); req.resume(); if (req.method !== 'GET' && req.method !== 'HEAD') return say(405, 'Method not allowed', { Allow: 'GET, HEAD' });
   const where = (req.url ?? '').split('?', 1)[0]; if (where === '/health') { const ill = rooms.some(r => r.people.size && Date.now() - r.seen > 15000); return say(ill ? 503 : 200, ill ? 'a room does not answer' : 'ok'); }
   if (where === '/rooms.json') return say(200, list(), { 'Content-Type': 'application/json; charset=utf-8' }); const f = site.files.get(where); if (!f) return say(404, 'Not found');
-  const head = { ...BASE, ETag: f.etag, 'Cache-Control': 'no-cache', Vary: 'Accept-Encoding' }; if (f.type.startsWith('text/html')) head['Content-Security-Policy'] = site.policy(hostOf(req)); if (req.headers['if-none-match'] === f.etag) { res.writeHead(304, head); return res.end(); }
+  const head = { ...BASE, ETag: f.etag, 'Cache-Control': 'no-cache', Vary: 'Accept-Encoding' }; if (f.type.startsWith('text/html')) head['Content-Security-Policy'] = site.policy(hostOf(req).replace(/:\d+$/, ''), config.gameAt); if (req.headers['if-none-match'] === f.etag) { res.writeHead(304, head); return res.end(); }
   const can = req.headers['accept-encoding'] ?? '', how = /\bbr\b/.test(can) ? 'br' : /\bgzip\b/.test(can) ? 'gzip' : null, body = f[how ?? 'plain']; if (how) head['Content-Encoding'] = how; res.writeHead(200, { ...head, 'Content-Type': f.type, 'Content-Length': body.length }); res.end(req.method === 'HEAD' ? undefined : body);
 }
 
@@ -73,6 +75,12 @@ function order(req, who, say) {
     if (m.room === undefined) return say(200, 'ok'); const room = rooms.find(r => r.id === m.room), fits = (v, lo, hi) => Number.isInteger(v) && v >= lo && v <= hi; if (!room || !fits(m.bots, 0, BOTS.max) || !fits(m.tickets, TICKETS.min, TICKETS.max)) return say(400, 'Not possible');
     renew(room, m.bots, m.tickets, m.all === true); say(200, 'ok');
   });
+}
+
+/** All that the game's port says to a plain request. Somebody who opens it in the browser has accepted its certificate by then. */
+function welcome(req, res) {
+  req.resume(); const ok = visitor(addressOf(req.socket)).asks.take(), known = ok && (req.method === 'GET' || req.method === 'HEAD') && ['/', '/health'].includes(req.url), body = known ? req.url === '/' ? 'This browser now accepts the game server. Close this tab and go back to the game.' : 'ok' : ok ? 'Not found' : 'Too many requests';
+  res.writeHead(known ? 200 : ok ? 404 : 429, { ...BASE, 'Cross-Origin-Resource-Policy': 'same-site', 'Content-Type': 'text/plain; charset=utf-8', 'Content-Length': Buffer.byteLength(body), 'Cache-Control': 'no-store' }); res.end(req.method === 'HEAD' ? undefined : body);
 }
 
 // ---------------------------------------------------------------- players
@@ -106,17 +114,19 @@ class Line {
 }
 setInterval(() => { for (const l of lines) { if (l.pingT && Date.now() - l.pingT > 20000) { l.ws.terminate(); continue; } if (!l.pingT) { l.pingT = Date.now(); l.ws.ping(); } } }, 3000).unref();
 
-// ---------------------------------------------------------------- the port
-const held = certificate(CERTS, config.hosts, log), server = createServer({ key: held.key, cert: held.cert, minVersion: 'TLSv1.2', handshakeTimeout: 10000, headersTimeout: 10000, requestTimeout: 15000, keepAliveTimeout: 15000, maxHeaderSize: 8192, connectionsCheckingInterval: 5000 }, answer);
-server.maxConnections = config.connections * 4; server.maxRequestsPerSocket = 1000;
-setInterval(() => { try { const c = certificate(CERTS, config.hosts, log); if (c.fresh) server.setSecureContext({ key: c.key, cert: c.cert, minVersion: 'TLSv1.2' }); } catch (e) { log(`certificate: ${e.message}`); } }, 12 * 36e5).unref();
-server.on('connection', s => { const v = visitor(addressOf(s)); if (v.lines >= Math.max(24, config.perAddress * 3)) return s.destroy(); v.lines++; s.once('close', () => v.lines--); });
-server.on('tlsClientError', () => {}); server.on('clientError', (e, s) => { if (s.writable) s.end('HTTP/1.1 400 Bad Request\r\nConnection: close\r\n\r\n'); else s.destroy(); });
+// ---------------------------------------------------------------- the ports
+const held = certificate(CERTS, config.hosts, log), [server, arena] = [answer, welcome].map(fn => createServer({ key: held.key, cert: held.cert, minVersion: 'TLSv1.2', handshakeTimeout: 10000, headersTimeout: 10000, requestTimeout: 15000, keepAliveTimeout: 15000, maxHeaderSize: 8192, connectionsCheckingInterval: 5000 }, fn)), both = [server, arena]; // arena: where the sockets are
+setInterval(() => { try { const c = certificate(CERTS, config.hosts, log); if (c.fresh) for (const s of both) s.setSecureContext({ key: c.key, cert: c.cert, minVersion: 'TLSv1.2' }); } catch (e) { log(`certificate: ${e.message}`); } }, 12 * 36e5).unref();
+for (const port of both) {
+port.maxConnections = config.connections * 4; port.maxRequestsPerSocket = 1000;
+port.on('connection', s => { const v = visitor(addressOf(s)); if (v.lines >= Math.max(24, config.perAddress * 3)) return s.destroy(); v.lines++; s.once('close', () => v.lines--); });
+port.on('tlsClientError', () => {}); port.on('clientError', (e, s) => { if (s.writable) s.end('HTTP/1.1 400 Bad Request\r\nConnection: close\r\n\r\n'); else s.destroy(); });
+}
 const sockets = new WebSocketServer({ noServer: true, maxPayload: Math.max(MAX_TEXT, MAX_BYTES) * 2, perMessageDeflate: false, clientTracking: false });
-server.on('upgrade', (req, socket, head) => {
-  const no = text => { socket.end(`HTTP/1.1 ${text}\r\nConnection: close\r\nContent-Length: 0\r\n\r\n`); }, v = visitor(addressOf(socket)), host = hostOf(req); socket.on('error', () => {});
-  if ((req.url ?? '').split('?', 1)[0] !== '/play') return no('404 Not Found'); if (!host || !fromUs(req, host)) return no('403 Forbidden'); // only our own page may open a line
+arena.on('upgrade', (req, socket, head) => {
+  const no = text => { socket.end(`HTTP/1.1 ${text}\r\nConnection: close\r\nContent-Length: 0\r\n\r\n`); }, v = visitor(addressOf(socket)); socket.on('error', () => {});
+  if ((req.url ?? '').split('?', 1)[0] !== '/play') return no('404 Not Found'); if (!fromPage(req)) return no('403 Forbidden'); // only our own page may open a line
   if (lines.size >= config.connections || v.players >= config.perAddress || !v.joins.take()) return no('429 Too Many Requests'); socket.setNoDelay(true); sockets.handleUpgrade(req, socket, head, ws => new Line(ws, v));
 });
-server.listen(config.port, () => log(`LazienkaXD ${site.version} listens on port ${config.port}, HTTPS only. Rooms: ${rooms.map(r => r.id).join(', ')}.${config.password ? ' A password is needed to join.' : ''}`));
-let ending = false; function end() { if (ending) return; ending = true; log('closing'); for (const l of [...lines]) l.bye('restart'); server.close(); setTimeout(() => process.exit(0), 700); } process.on('SIGTERM', end); process.on('SIGINT', end);
+arena.listen(config.gamePort, () => server.listen(config.port, () => log(`LazienkaXD ${site.version} listens on port ${config.port} for the page and ${config.gamePort} for the game, HTTPS only; browsers use ${config.pageAt} and ${config.gameAt}. Rooms: ${rooms.map(r => r.id).join(', ')}.${config.password ? ' A password is needed to join.' : ''}`)));
+let ending = false; function end() { if (ending) return; ending = true; log('closing'); for (const l of [...lines]) l.bye('restart'); for (const s of both) s.close(); setTimeout(() => process.exit(0), 700); } process.on('SIGTERM', end); process.on('SIGINT', end);

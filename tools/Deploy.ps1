@@ -6,7 +6,8 @@
     Packs what the Docker build needs (Dockerfile, compose.yaml, the page, server/), uploads it to -RemoteDirectory, replaces the
     previous files there and runs `docker compose up -d`. The same command installs and updates: the certificate lives in the
     `lazienkaxd_lazienkaxd-data` Docker volume, not in -RemoteDirectory, so browsers that trust it keep doing so. The game
-    listens on -WebPort, HTTPS only, with a self-signed certificate for -HostName (LXD_PORT and LXD_HOST_NAMES in
+    listens on -WebPort for the page and -GamePort for the game, HTTPS only, with a self-signed certificate for -HostName
+    (LXD_PORT, LXD_GAME_PORT and LXD_HOST_NAMES in
     -RemoteDirectory/.env; other .env lines are kept, see .env.example). Other containers on the server are not touched.
     The server must already have Docker with the compose plugin, and -User must be allowed to use it and to write to -RemoteDirectory.
 
@@ -33,8 +34,9 @@ param(
     [int] $Port,
     [string] $User,
     [string] $RemoteDirectory = "/opt/LazienkaXD",
-    # Port the game is published on, HTTPS only (the container listens on 8443).
-    [ValidateRange(1, 65535)] [int] $WebPort = 22138,
+    # Ports that the page and the game are published on, HTTPS only (the container listens on 8443 and 8444).
+    [ValidateRange(1, 65535)] [int] $WebPort = 10000,
+    [ValidateRange(1, 65535)] [int] $GamePort = 10001,
     [string] $ConfigFile = (Join-Path $PSScriptRoot "deploy.local.json"),
     # More options for ssh and scp, each as it would follow -o.
     [string[]] $SshOption = @(),
@@ -43,6 +45,7 @@ param(
 )
 
 $ErrorActionPreference = "Stop"
+if ($WebPort -eq $GamePort) { throw "-WebPort and -GamePort must differ." }
 $repository = Split-Path $PSScriptRoot -Parent
 
 if (Test-Path $ConfigFile) {
@@ -253,8 +256,9 @@ tar -xzf '$remotePackage' -C '$RemoteDirectory' --no-same-owner
 touch .env
 chmod 600 .env
 [ -z "`$(tail -c1 .env)" ] || echo >> .env
-sed -i '/^LXD_PORT=/d' .env
+sed -i -e '/^LXD_PORT=/d' -e '/^LXD_GAME_PORT=/d' .env
 echo 'LXD_PORT=$WebPort' >> .env
+echo 'LXD_GAME_PORT=$GamePort' >> .env
 $setAdmin
 names=`$(sed -n 's/^LXD_HOST_NAMES=//p' .env | tail -1)
 case ",`$names," in *',$HostName,'*) ;; *) sed -i '/^LXD_HOST_NAMES=/d' .env; echo "LXD_HOST_NAMES=`${names:+`$names,}$HostName" >> .env ;; esac
@@ -269,7 +273,7 @@ docker compose ps
     Write-Host "Building and starting on $HostName (the first build downloads the Node image)..."
     if ((Invoke-Ssh $deploy) -ne 0) { throw "Deploying on the server failed." }
 
-    Write-Host "Deployed. LazienkaXD listens on https://${HostName}:$WebPort (self-signed certificate; plain HTTP is refused)"
+    Write-Host "Deployed. LazienkaXD is at https://${HostName}:$WebPort, the game itself on port $GamePort (self-signed certificate; plain HTTP is refused). Both ports must be open in the firewall."
 }
 finally {
     Remove-Item Env:LXD_ASKPASS_ANSWER, Env:SSH_ASKPASS, Env:SSH_ASKPASS_REQUIRE -ErrorAction SilentlyContinue

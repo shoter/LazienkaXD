@@ -6,7 +6,7 @@ The server runs the real game, the files in `js/`, without drawing it. Browsers 
 
 | File | What it does |
 | --- | --- |
-| `server/main.js` | HTTPS, files from memory, sockets, limits, threads of the rooms |
+| `server/main.js` | HTTPS on two ports (page, game), files from memory, sockets, limits, threads of the rooms |
 | `server/room.js` | One room in a worker thread: clock, joining, leaving, end of a match |
 | `server/host.js` | `Host extends Game`: many players instead of one, lag compensation, records effects |
 | `server/wire.js` | Writes the snapshot of each client |
@@ -43,7 +43,7 @@ An admin's new game (`POST /admin` with the password, a room, bots and tickets) 
 
 ## Protection
 
-- Only listed files are served, from memory, by exact name. Strict content policy, no framing, no foreign origins on the socket.
+- Only listed files are served, from memory, by exact name. Strict content policy, no framing, no foreign origins on the socket: only the page on the other port of the same host.
 - Every message is checked for size, type and range; three bad ones end the connection. Messages, bytes, chat, joins, password guesses, page requests and connections are limited, most of them per address.
 - Moves carry no positions. The server gives each player as much time as has really passed, and keeps rate of fire, ammunition, cooldowns and damage itself.
 - Names and chat are cleaned on the server and shown as text, never as HTML.

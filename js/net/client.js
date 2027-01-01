@@ -7,7 +7,7 @@ import { LEVELS } from '../levels/index.js';
 import { writeMoves, Writer, EVERY, TICK, NAME, CHAT, MAX_MOVES } from './protocol.js';
 
 export { Mirror, Hands };
-const $ = id => document.getElementById(id), el = (tag, cls = '', ...kids) => { const e = document.createElement(tag); e.className = cls; e.append(...kids); return e; }, about = JSON.parse($('online').content);
+const $ = id => document.getElementById(id), el = (tag, cls = '', ...kids) => { const e = document.createElement(tag); e.className = cls; e.append(...kids); return e; }, about = JSON.parse($('online').content), ARENA = `${location.hostname}:${about.port}`; // the game has a port of its own
 const keep = (k, v) => { try { if (v === undefined) return localStorage.getItem(k); localStorage.setItem(k, v); } catch { return null; } return null; }, clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const GAP = EVERY * 1000 / TICK, FLUSH = 30, AGAIN = [500, 1500, 3000, 5000, 8000, 12000]; // ms: between two snapshots; between two messages with moves; before each try to come back
 
@@ -17,7 +17,7 @@ class Link {
   constructor(game, hello) { Object.assign(this, { game, hello, ws: null, open: false, seq: 1, acts: [], out: [], outT: 0, w: new Writer(1200), base: null, late: [], jitter: 0, shift: null, shown: 0, tries: 0, over: false, closed: false, token: null, ping: 0 }); }
   connect() {
     return new Promise((done, fail) => {
-      const ws = this.ws = new WebSocket(`wss://${location.host}/play`); let settled = false; ws.binaryType = 'arraybuffer'; this.why = null; const end = why => { if (!settled) { settled = true; fail(why); } };
+      const ws = this.ws = new WebSocket(`wss://${ARENA}/play`); let settled = false; ws.binaryType = 'arraybuffer'; this.why = null; const end = why => { if (!settled) { settled = true; fail(why); } };
       ws.onopen = () => ws.send(JSON.stringify({ t: 'join', version: about.version, ...this.hello, team: this.game.link === this ? this.game.me : this.hello.team, places: this.game.size, token: this.token }));
       ws.onmessage = e => {
         if (this.ws !== ws) return; if (typeof e.data !== 'string') { if (this.inside) { this.game.read(e.data); if (!settled) { settled = true; done(this.welcome); } } return; }
@@ -92,8 +92,11 @@ const lobby = (() => {
   $('levels').before(mode, who); $('play').after(wrong); let online = keep('lxd-online') !== '', rooms = [], counts = {}; const KEY = 'lxd-online';
   function set(v) { online = !!v; keep(KEY, v); document.body.classList.toggle('online', online); for (const o of both) o.b.setAttribute('aria-pressed', o.v === v); error(''); draw(); host?.changed(); if (online) refresh(); }
   function error(text) { wrong.textContent = text; wrong.hidden = !text; }
+  /** Browsers ask about the certificate of a page, but never about that of a socket. Where accepting the page's was not enough for the game's port, it has to be opened once. */
+  const door = el('p', '', 'One more step: your browser does not accept the game server yet. ', Object.assign(el('a', '', `Open ${ARENA}`), { href: `https://${ARENA}/`, target: '_blank', rel: 'noopener' }), ', accept the certificate there too, then come back.'); door.id = 'oldoor'; door.hidden = true; wrong.after(door); let heard = false;
+  async function knock() { if (heard) return; try { await fetch(`https://${ARENA}/health`, { mode: 'no-cors', cache: 'no-store' }); heard = true; } catch { /* not accepted, or not reachable */ } door.hidden = heard; }
   function draw() { for (const l of LEVELS) { const mine = rooms.filter(r => r.level === l.id), n = mine.reduce((a, r) => a + r.players, 0), card = $('levels').querySelector(`[value="${l.id}"]`)?.parentElement; if (!card) continue; const c = counts[l.id] ??= card.appendChild(el('small', 'olcount')); c.hidden = !online || !mine.length; c.textContent = n ? `${n} of ${mine.reduce((a, r) => a + r.max, 0)} playing` : 'Nobody here yet'; c.classList.toggle('some', n > 0); } }
-  async function refresh() { if (!online || link || document.hidden) return; try { const r = await fetch('rooms.json', { cache: 'no-store' }), m = await r.json(); const was = JSON.stringify(rooms.map(setup)); rooms = m.rooms; if (was !== JSON.stringify(rooms.map(setup))) host?.changed(); if (m.version !== about.version) error(WHY.version); draw(); } catch { /* the next try is soon */ } }
+  async function refresh() { if (!online || link || document.hidden) return; try { const r = await fetch('rooms.json', { cache: 'no-store' }), m = await r.json(); const was = JSON.stringify(rooms.map(setup)); rooms = m.rooms; if (was !== JSON.stringify(rooms.map(setup))) host?.changed(); if (m.version !== about.version) error(WHY.version); draw(); knock(); } catch { /* the next try is soon */ } }
   const setup = r => [r.id, r.bots, r.places, r.tickets], best = level => rooms.filter(r => r.level === level).sort((a, b) => (b.id === api.prefer) - (a.id === api.prefer) || (a.players >= a.max) - (b.players >= b.max) || b.players - a.players)[0];
   // The admin: logs in with a password and starts a new game with other numbers, or the same one again. The server checks the password every time.
   let secret = null; try { secret = sessionStorage.getItem('lxd-admin'); } catch { /* private mode */ }

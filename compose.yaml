@@ -1,10 +1,10 @@
 # LazienkaXD with other players, in Docker:
 #
-#   docker compose up -d --build     # then open https://localhost:22138
+#   docker compose up -d --build     # then open https://localhost:10000
 #   docker compose logs -f
 #   docker compose down              # keeps the data volume; `down -v` deletes it
 #
-# The server speaks HTTPS only, on one port, with a self-signed certificate (browsers warn once). The certificate is the only
+# The server speaks HTTPS only, on two ports: 10000 for the page and 10001 for the game. Both use one self-signed certificate (browsers warn once, some for each port). The certificate is the only
 # thing it stores, in the `lazienkaxd_lazienkaxd-data` volume, so that a new version keeps it. The fixed project name keeps the
 # name of the volume independent of the directory this file is in. Settings go into a file .env next to this one: see .env.example.
 
@@ -16,10 +16,13 @@ services:
     image: ${LXD_IMAGE:-lazienkaxd}
     restart: unless-stopped
     ports:
-      - "${LXD_PORT:-22138}:8443"
+      - "${LXD_PORT:-10000}:8443"
+      - "${LXD_GAME_PORT:-10001}:8444"
     volumes:
       - lazienkaxd-data:/data
     environment:
+      LXD_PORT: ${LXD_PORT:-10000} # the page tells browsers where the game is, and the game lets in only the page
+      LXD_GAME_PORT: ${LXD_GAME_PORT:-10001}
       LXD_HOST_NAMES: ${LXD_HOST_NAMES:-}
       LXD_PASSWORD: ${LXD_PASSWORD:-}
       LXD_ADMIN_PASSWORD: ${LXD_ADMIN_PASSWORD:-}

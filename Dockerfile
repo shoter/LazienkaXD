@@ -18,9 +18,9 @@ COPY vendor vendor
 COPY js js
 COPY server server
 
-ENV NODE_ENV=production LXD_DATA=/data LXD_LISTEN=8443
+ENV NODE_ENV=production LXD_DATA=/data LXD_LISTEN=8443 LXD_LISTEN_GAME=8444
 USER node
 VOLUME /data
-EXPOSE 8443
-HEALTHCHECK --interval=30s --timeout=5s --start-period=20s --start-interval=2s CMD wget -q --no-check-certificate -O /dev/null https://127.0.0.1:8443/health
+EXPOSE 8443 8444
+HEALTHCHECK --interval=30s --timeout=5s --start-period=20s --start-interval=2s CMD wget -q --no-check-certificate -O /dev/null https://127.0.0.1:8443/health && wget -q --no-check-certificate -O /dev/null https://127.0.0.1:8444/health
 CMD ["node", "server/main.js"]

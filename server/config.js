@@ -13,8 +13,9 @@ function rooms() {
   }
   return out;
 }
-function read() { return {
-  port: number('LXD_LISTEN', 8443, 1, 65535), data: env('LXD_DATA') || './data', hosts: hostList(env('LXD_HOST_NAMES')), password: env('LXD_PASSWORD'), admin: env('LXD_ADMIN_PASSWORD'), rooms: rooms(), roomPlayers: number('LXD_ROOM_PLAYERS', 16, 1, 32),
+/** port and gamePort: what this program listens on, for the page and for the players' sockets. pageAt and gameAt: the same two as browsers reach them, which Docker may map to others. */
+function read() { const port = number('LXD_LISTEN', 8443, 1, 65535), gamePort = number('LXD_LISTEN_GAME', 8444, 1, 65535), pageAt = number('LXD_PORT', port, 1, 65535), gameAt = number('LXD_GAME_PORT', gamePort, 1, 65535); if (port === gamePort || pageAt === gameAt) throw new Error('the page and the game need two different ports'); return {
+  port, gamePort, pageAt, gameAt, data: env('LXD_DATA') || './data', hosts: hostList(env('LXD_HOST_NAMES')), password: env('LXD_PASSWORD'), admin: env('LXD_ADMIN_PASSWORD'), rooms: rooms(), roomPlayers: number('LXD_ROOM_PLAYERS', 16, 1, 32),
   connections: number('LXD_MAX_CONNECTIONS', 64, 1, 1000), perAddress: number('LXD_MAX_PER_ADDRESS', 16, 1, 1000), chat: yes('LXD_CHAT', true), tickets: number('LXD_TICKETS', 0, 0, 20000),
 }; }
 let found; try { found = read(); } catch (e) { console.error(`Settings: ${e.message}`); process.exit(1); }
