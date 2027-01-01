@@ -23,7 +23,7 @@
   <div id="feed"></div>
   <canvas id="map"></canvas>
   <div id="vitals"><span id="squad" hidden>Squad on you</span><strong id="hpn"></strong><div class="bar"><i id="hp"></i></div></div>
-  <div id="gun"><div><strong id="mag"></strong><span id="res"></span></div><p id="wname"></p><p id="keys" hidden></p><p id="slots"><span data-w="rifle">1 M16</span><span data-w="sniper">2 Sniper</span><span data-w="bazooka">3 Bazooka</span><span>G Grenade ×<b id="nades"></b></span></p></div>
+  <div id="gun"><div><strong id="mag"></strong><span id="res"></span></div><p id="wname"></p><p id="keys" hidden></p><p id="kitbag"><b id="role"></b><span id="slots"></span><span>G Grenade ×<b id="nades"></b></span></p></div>
   <p id="prompt" hidden></p>
   <div id="dead" hidden><h2 id="deadby"></h2></div>
 </div>
@@ -41,7 +41,7 @@
   <p id="touch" hidden>You need a mouse and keyboard to play. The battle behind this card runs without you.</p>
   <dl>
     <div><dt>WASD</dt><dd>Move</dd></div><div><dt>Shift</dt><dd>Sprint</dd></div><div><dt>Space</dt><dd>Jump</dd></div><div><dt>Mouse</dt><dd>Aim, fire, right to zoom</dd></div>
-    <div><dt>1 2 3</dt><dd>Weapons</dd></div><div><dt>R</dt><dd>Reload</dd></div><div><dt>G</dt><dd>Grenade</dd></div><div><dt>F</dt><dd>Call squad to you</dd></div>
+    <div><dt>1 2 3</dt><dd>Weapons, class tools</dd></div><div><dt>R</dt><dd>Reload</dd></div><div><dt>G</dt><dd>Grenade</dd></div><div><dt>F</dt><dd>Call squad to you</dd></div>
     <div id="evk" hidden><dt>E</dt><dd>Enter or leave a vehicle</dd></div>
   </dl>
   <p class="how" id="rule"></p>
@@ -49,18 +49,20 @@
 <section id="deploy" class="card" role="dialog" aria-labelledby="dtitle" hidden>
   <div class="hole"></div>
   <div id="dframe"><div id="dsheet"><canvas id="dmap"></canvas><div id="dspots"></div></div></div>
+  <div id="dclass" role="group" aria-label="Your class"></div>
   <div id="dside">
     <h2 id="dtitle"></h2><p id="dline" class="tagline"></p>
     <div id="dlist" role="group" aria-label="Where to deploy"></div>
     <div id="drides" role="group" aria-label="Vehicles" hidden></div><p id="drule" hidden></p>
     <p id="dnote" role="status"></p>
     <button id="dgo" class="go"></button>
-    <p class="how"><b>Enter</b> or <b>Space</b> deploys. Pick with the mouse, the arrow keys, a flag’s letter, or <b>0</b> for the base. <b>Esc</b> pauses.</p>
+    <p class="how"><b>Enter</b> or <b>Space</b> deploys. Pick with the mouse, the arrow keys, a flag’s letter, or <b>0</b> for the base. <b>Z X V</b> change class. <b>Esc</b> pauses.</p>
   </div>
 </section>
 <section id="pause" class="card" hidden>
   <div class="hole"></div><h2>Paused</h2>
   <label>Mouse sensitivity <input id="sens" type="range" min="0.2" max="3" step="0.05"></label>
+  <div class="pick"><span id="picl">Picture</span><div class="diff" role="group" aria-labelledby="picl"><button type="button" data-pic="auto">Auto</button><button type="button" data-pic="high">High</button><button type="button" data-pic="low">Low</button></div></div>
   <button id="resume" class="go">Resume</button><button id="quit" class="plain">Leave battle and choose a level or army</button><p class="how">M turns sound on or off.</p>
 </section>
 <section id="over" class="card" hidden>

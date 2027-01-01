@@ -2,6 +2,7 @@
 import * as THREE from 'three';
 import { Kit, S } from './kit.js';
 import { Plan, settle } from './rooms.js';
+import { SunShadow } from './shadows.js';
 import { LEVELS } from './levels/index.js';
 
 /** Load a level's module. Nothing is built yet. */
@@ -18,7 +19,7 @@ export async function buildStage(level, environment, step = () => true) {
   scene.environment = environment; scene.environmentIntensity = L.environment;
   scene.add(new THREE.HemisphereLight(L.hemi.sky, L.hemi.ground, L.hemi.intensity));
   const sun = new THREE.DirectionalLight(L.sun.color, L.sun.intensity), sunDir = new THREE.Vector3(...L.sun.dir).normalize(); sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048);
-  Object.assign(sun.shadow.camera, { near: 1, far: 130 }); sun.shadow.bias = -.0006; sun.shadow.normalBias = .09; sun.shadow.intensity = L.sun.shadow ?? 1; scene.add(sun, sun.target);
+  Object.assign(sun.shadow.camera, { near: 1, far: 130 }); sun.shadow.bias = -.0004; sun.shadow.normalBias = .05; sun.shadow.intensity = L.sun.shadow ?? 1; scene.add(sun, sun.target);
   for (const l of L.lamps || []) { const p = new THREE.PointLight(l.color, l.intensity, l.range * S, l.decay ?? 1.7); p.position.set(l.x * S, l.y * S, l.z * S); scene.add(p); }
   const live = [], keep = o => { if (o) live.push(o); };
   if (plan) {
@@ -26,13 +27,13 @@ export async function buildStage(level, environment, step = () => true) {
     for (const d of plan.doors) scene.add(d.group);
   }
   let bases = null, Fleet = null; if (level.bases) { const [b, f] = await Promise.all([import('./vehicles/bases.js'), import('./vehicles/fleet.js')]); bases = b.placeBases(level, kit, scene, plan); Fleet = f.Fleet; }
-  if (level.build) keep(level.build(kit, scene, plan)); kit.finish(); if (plan && !await step(1)) { discard(scene, live); return null; }
+  if (level.build) keep(level.build(kit, scene, plan)); const shadow = new SunShadow(scene, sun, plan, kit.finish()); if (plan && !await step(1)) { discard(scene, live); return null; }
   const rover = live.find(l => l.rover)?.rover; if (rover && rover.parent !== scene) scene.add(rover);
   const puddles = kit.puddles(level.puddles), hazards = (level.hazards || []).map(h => ({ slow: 1, dps: 0, ...h, x: h.x * S, y: (h.y || 0) * S, z: h.z * S, r: h.r * S }));
   const drips = (level.leaks?.drips || []).map(d => ({ x: d.x * S, z: d.z * S, top: d.top * S, floor: (d.floor ?? .0025) * S }));
   const f = kit.field, wide = Math.ceil(Math.max(f.x1 - f.x0, f.z1 - f.z0) / 2 + 5), to = new THREE.Vector3(); let dir = null;
   return {
-    level, scene, plan, field: kit.field, puddles, wet: [...puddles, ...hazards], drips, sun, rover, bases, Fleet,
+    level, scene, plan, field: kit.field, puddles, wet: [...puddles, ...hazards], drips, sun, shadow, rover, bases, Fleet,
     update(dt, t) { for (const l of live) l.update?.(dt, t); },
     /** Shadows follow a point closely in play, or cover the whole room. In a level made of rooms they fall away from the lamp of the room that point is in. */
     aimSun(at, eye) {
@@ -49,7 +50,7 @@ export async function buildStage(level, environment, step = () => true) {
     /** Leave out rooms that cannot be in the camera's picture. */
     cull(camera) { plan?.cull(camera); },
     /** Free everything on the graphics card, except what the next level uses again. */
-    dispose() { discard(scene, live); },
+    dispose() { discard(scene, live); shadow.dispose(); },
   };
 }
 

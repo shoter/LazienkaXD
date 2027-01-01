@@ -26,6 +26,7 @@ function sofa({ kit, c, rnd, P, light }) {
   // The underside is unlit on purpose: daylight never reaches it, and pure black would look like a hole.
   const under = P(0x2e2a22, .9, { glow: true }), slat = P(0x453d30, .9, { glow: true }), body = c.inset(front, .022), wave = (x, z) => .258 + .012 * Math.sin(z * 4.2 + 1) + .004 * Math.sin(z * 13); c.band(body, 0, .163, .33, olive, NONE, [.05, .05]); c.tube(body.filter((_, i) => i % 3 === 0).map(([x, z], i, a) => { const n = Math.sign(x - .3); return [x + (x > .5 ? .003 : 0), wave(x, z), z]; }), .0085, P(0xbf957b, .8), TINY, { seg: 200, closed: true });
   c.prism(c.inset(front, .03), .163, .17, under, NONE); c.prism(c.inset(front, .02), .163, .405); c.prism(c.inset(rear, .006), .235, .405); c.prism(c.inset(rear, .02), .235, .25, under, NONE);
+  kit.blocker(-.072, .24, -1.06, -.034, .404, .68, 'slab'); // the fold between the halves: soldiers fell in and stood there for good
   for (let i = 0; i < 9; i++) kit.box(.03, .1575, -.93 + i * .17, .53, .1635, -.87 + i * .17, slat, NONE);
   // Plywood: a rail along the curved front, an arched board at each end, bent legs at the corners.
   const zs = Array.from({ length: 25 }, (_, i) => -.98 + i * 1.5 / 24), rail = d => zs.map(z => [edgeX(z) - d, z]); c.prism([...rail(.09), ...rail(.112).reverse()], .126, .166, ply);

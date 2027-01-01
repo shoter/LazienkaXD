@@ -1,4 +1,4 @@
-// What the war added to the attic: flags, spawns and pickups, the ways up, cover on the floor and the robot vacuum.
+// What the war added to the attic: flags and spawns, the ways up, cover on the floor and the robot vacuum.
 // The room itself lives in the other modules. All numbers are metres.
 import * as THREE from 'three';
 import { S, DECO } from '../../kit.js';
@@ -11,7 +11,7 @@ export const LAYOUT = {
   farsight: .4, push: 30, // AI: distance puts them off half as much as usual, and every 30 s or so each side storms one flag
   points: [
     { id: 'A', name: 'TV table', x: -.17, z: 1.66, y: TV, owner: 0, quiet: true },
-    { id: 'B', name: 'Sofa', x: .3, z: -.16, y: SOFA, owner: -1 },
+    { id: 'B', name: 'Sofa', x: .3, z: -.08, y: SOFA, owner: -1 },
     { id: 'C', name: 'Coffee table', x: 1.44, z: -.222, y: 0, owner: -1, radius: .2 }, // on the floor, inside the wire base
     { id: 'D', name: 'Desk', x: 1.4, z: 1.82, y: DESK, owner: -1, quiet: true },
     { id: 'E', name: 'Bookshelf', x: .82, z: -1.6, y: 0, owner: 1, quiet: true },
@@ -20,10 +20,6 @@ export const LAYOUT = {
     green: { facing: [1, 0], regions: [{ x0: -.7, x1: .3, z0: .98, z1: 1.58, y: 0 }] },
     tan: { facing: [1, 0], regions: [{ x0: -.73, x1: -.3, z0: -1.85, z1: -1.36, y: 0 }] },
   },
-  pickups: [
-    { type: 'health', x: .3, z: -.2, y: 0 }, { type: 'ammo', x: -.7, z: 1.92, y: 0 }, { type: 'health', x: 1.6, z: 1.55, y: 0 }, { type: 'ammo', x: .5, z: 2.0, y: CABINET }, { type: 'health', x: 1.05, z: 1.95, y: DESK },
-    { type: 'ammo', x: .52, z: .45, y: SOFA }, { type: 'health', x: 1.95, z: -1.2, y: 0 }, { type: 'ammo', x: .3, z: -1.9, y: 0 }, { type: 'health', x: -1.35, z: .95, y: 0 }, { type: 'ammo', x: 1.55, z: -.3, y: TABLE },
-  ],
   // Leaves its dock beside the balcony door, crosses the open floor towards the television and drives back the same way.
   rover: { path: [[1.66, -1.62], [1.12, -1.4], [.93, -1.08], [.93, .72], [.8, .98], [.52, 1.17]], r: .15, height: .09, speed: .32, first: 45, every: 45, damage: 35, text: 'The robot vacuum is loose. Get off the open floor' },
 };

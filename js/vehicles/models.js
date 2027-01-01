@@ -20,8 +20,11 @@ function building(kind, side) { const g = model(kind, side).make(); g.userData.s
 export const makeFactory = side => building('factory', side);
 export const makeAirport = side => building('airport', side);
 export const makeWreck = kind => (cache['wreck' + kind] ||= wreck(new Model(-1), kind)).make();
+/** One of everything, to be drawn once before the match. */
+export const samples = sides => [...sides.flatMap(s => Object.keys(SHAPES).map(k => model(k, s).make())), ...KINDS.map(k => makeWreck(k))];
+const KINDS = ['jeep', 'tank', 'apc', 'fighter', 'bomber', 'transport'];
 /** Build everything these sides use now, so that the first vehicle of a kind does not cost a frame. */
 export function warm(sides) {
   for (const s of sides) for (const k in SHAPES) model(k, s); model('factory', -1); model('airport', -1);
-  for (const k of ['jeep', 'tank', 'apc', 'fighter', 'bomber', 'transport']) cache['wreck' + k] ||= wreck(new Model(-1), k);
+  for (const k of KINDS) cache['wreck' + k] ||= wreck(new Model(-1), k);
 }

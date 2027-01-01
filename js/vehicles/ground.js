@@ -41,7 +41,9 @@ export class Ground {
     }
     if (v.driver) return; if (!v.crew) { this.move(v, 0, 0, dt); return; }
     const g = this.f.g; if (g.over) { this.move(v, 0, 0, dt); return; } if ((v.think -= dt) <= 0) { v.think = rand(.3, .45); this.plan(v); }
-    this.steer(v, dt); this.shoot(v, dt); this.check(v, dt);
+    // Wait for an engineer who works on it or is on his way, but not for ever.
+    const work = v.tended > g.time - .6, wait = v.hp < v.spec.hp && (!v.target || v.hp < v.spec.hp * .7) && (work || v.hail > g.time - .6); v.held = Math.max(0, (v.held ?? 0) + (wait ? dt : -dt * .3)); if (wait && v.held < (work ? 32 : 10)) { v.want = false; this.move(v, 0, 0, dt); } else this.steer(v, dt);
+    this.shoot(v, dt); this.check(v, dt);
     if (this.f.ready(v) && (v.target || v.goal && this.left(v) < 14 + v.due * 4)) this.f.squad(v);
   }
   left(v) { const c = v.cell ?? -1; return v.goal && c >= 0 ? v.goal.road.dist[c] : 1e9; }

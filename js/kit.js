@@ -2,6 +2,7 @@
 // Levels work in metres; S scales them to game units. Everything inside Field is in game units.
 import * as THREE from 'three';
 import { mergeGeometries } from '../vendor/addons/BufferGeometryUtils.js';
+import { weld } from './rooms.js';
 import { RoundedBoxGeometry } from '../vendor/addons/RoundedBoxGeometry.js';
 
 export const S = 20;
@@ -82,6 +83,12 @@ export class Field {
   /** Surface at x,z, smoothed across cells unless there is an edge. */
   height(x, z, y = Infinity) {
     const fx = (x - this.x0) / HC - .5, fz = (z - this.z0) / HC - .5, i = Math.floor(fx), j = Math.floor(fz), w = this.w;
+    if (i >= 0 && j >= 0 && i < w - 1 && j < this.d - 1) { // most places: no edge of the level, and mostly nothing that one can walk under
+      const c0 = j * w + i, c1 = c0 + w, { data, lo, layers: L } = this; let a = data[c0], b = data[c0 + 1], c = data[c1], d = data[c1 + 1];
+      if (this.layered) { if (lo[c0 * L] < Infinity) a = this.top(c0, y); if (lo[c0 * L + L] < Infinity) b = this.top(c0 + 1, y); if (lo[c1 * L] < Infinity) c = this.top(c1, y); if (lo[c1 * L + L] < Infinity) d = this.top(c1 + 1, y); }
+      const hi = Math.max(a, b, c, d), low = Math.min(a, b, c, d); if (hi - low > .6) return this.heightNear(x, z, y);
+      const u = fx - i, v = fz - j; return (a * (1 - u) + b * u) * (1 - v) + (c * (1 - u) + d * u) * v;
+    }
     const i0 = Math.min(w - 1, Math.max(0, i)), i1 = Math.min(w - 1, Math.max(0, i + 1)), j0 = Math.min(this.d - 1, Math.max(0, j)) * w, j1 = Math.min(this.d - 1, Math.max(0, j + 1)) * w;
     const a = this.top(j0 + i0, y), b = this.top(j0 + i1, y), c = this.top(j1 + i0, y), d = this.top(j1 + i1, y);
     if (Math.max(a, b, c, d) - Math.min(a, b, c, d) > .6) return this.heightNear(x, z, y);
@@ -102,7 +109,13 @@ export class Field {
   inSlab(c, y) { for (let k = c * this.layers, e = k + this.layers; k < e && this.lo[k] < y; k++) if (y < this.hi[k]) return true; return false; }
   /** Distance along the ray to the first solid surface, or max. */
   ray(o, d, max, step = .2) {
-    for (let t = step; t < max; t += step) if (this.solid(o.x + d.x * t, o.y + d.y * t, o.z + d.z * t)) {
+    const { x0, z0, x1, z1, w, data, roof, lo: low, hi: high, layers: L, layered } = this, mw = w - 1, md = this.d - 1, ox = o.x, oy = o.y, oz = o.z, dx = d.x, dy = d.y, dz = d.z;
+    for (let t = step; t < max; t += step) {
+      const x = ox + dx * t, y = oy + dy * t, z = oz + dz * t; // solid(x, y, z), written out: this is the busiest line of the game
+      if (!(x < x0 || x > x1 || z < z0 || z > z1)) {
+        let i = Math.floor((x - x0) / HC), j = Math.floor((z - z0) / HC); if (i > mw) i = mw; if (j > md) j = md; const c = j * w + i;
+        if (!(y < data[c] || y > roof[c])) { let free = true; if (layered) for (let k = c * L, e = k + L; k < e && low[k] < y; k++) if (y < high[k]) { free = false; break; } if (free) continue; }
+      }
       let lo = t - step, hi = t;
       for (let k = 0; k < 4; k++) { const m = (lo + hi) / 2; if (this.solid(o.x + d.x * m, o.y + d.y * m, o.z + d.z * m)) hi = m; else lo = m; }
       return lo;
@@ -128,6 +141,7 @@ function bends(a, b, h) {
 
 // ---------------------------------------------------------------- builder
 /** Options for add(): DECO is drawn but not solid, SHELL also casts no shadow (walls, ceiling, window). */
+const still = () => {}; // a batch lies in level coordinates and never moves
 export const DECO = { solid: false }, SHELL = { solid: false, cast: false };
 
 export class Kit {
@@ -145,8 +159,8 @@ export class Kit {
   rnd() { return (this.seed = (this.seed * 16807) % 2147483647) / 2147483647; }
   /** Canvas texture. draw(ctx, w, h). */
   canvas(w, h, draw, repeat) {
-    const c = document.createElement('canvas'); c.width = w; c.height = h;
-    draw(c.getContext('2d'), w, h);
+    const seed = this.seed, make = o => { const c = document.createElement('canvas'), g = c.getContext('2d', o); c.width = w; c.height = h; draw(g, w, h); return [c, g]; };
+    let [c, g] = make(); if (g.isContextLost?.()) { this.seed = seed; [c] = make({ willReadFrequently: true }); } // the graphics card was in trouble and wiped it: once more, slowly, in main memory
     const t = new THREE.CanvasTexture(c);
     t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8;
     if (repeat) t.wrapS = t.wrapT = THREE.RepeatWrapping;
@@ -353,16 +367,18 @@ export class Kit {
   }
 
   // ---------------------------------------------------------------- finishing
+  /** Returns what it has made: [[room or null, meshes]]. */
   finish() {
-    this.field.finish();
+    this.field.finish(); const made = [];
     for (const [parent, batches, room] of this.sites) {
       for (const { mat, cast, list } of batches.values()) {
         let geo = mergeGeometries(list); for (const g of list) g.dispose();
-        if (this.plan && mat.isMeshStandardMaterial) { geo = this.plan.light(geo, room); mat.vertexColors = true; }
-        const m = new THREE.Mesh(geo, mat); m.castShadow = cast; m.receiveShadow = true; m.matrixAutoUpdate = false; parent.add(m);
+        if (this.plan && mat.isMeshStandardMaterial) { geo = this.plan.light(geo, room); mat.vertexColors = true; } geo = weld(geo);
+        const m = new THREE.Mesh(geo, mat); m.castShadow = cast; m.receiveShadow = true; m.matrixAutoUpdate = false; m.updateMatrixWorld = still; parent.add(m); list.length = 0; (made.find(q => q[0] === room) ?? (made.push([room, []]), made.at(-1)))[1].push(m);
       }
       batches.clear();
     }
+    return made;
   }
   /** Water that slows soldiers down: [{x, z, r, y?}] in metres. */
   puddles(list = []) {

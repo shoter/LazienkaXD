@@ -23,7 +23,7 @@ export class Plan {
     this.hidden = 0;
   }
   dress(r) { // group: what the kit builds, in level coordinates. local: for things a room adds itself, in its own coordinates
-    r.group = new THREE.Group(); r.local = new THREE.Group(); r.local.position.set(r.x * S, 0, r.z * S); r.local.rotation.y = r.turn * Math.PI / 2; r.local.updateMatrix(); r.matrix = r.local.matrix.clone(); r.group.add(r.local); return r;
+    r.group = asleep(new THREE.Group()); r.local = new THREE.Group(); r.local.position.set(r.x * S, 0, r.z * S); r.local.rotation.y = r.turn * Math.PI / 2; r.local.updateMatrix(); r.matrix = r.local.matrix.clone(); r.group.add(r.local); return r;
   }
   /** Room coordinates to level coordinates, and back. */
   out(r, x, z) { return r ? [r.x + x * COS[r.turn] + z * SIN[r.turn], r.z - x * SIN[r.turn] + z * COS[r.turn]] : [x, z]; }
@@ -102,26 +102,44 @@ export class Plan {
 
 /** Cut the triangles of a non-indexed geometry until no edge is longer than max, so that light per corner looks smooth. */
 export function subdivide(g, max) {
-  const names = Object.keys(g.attributes), size = names.map(n => g.attributes[n].itemSize), P = g.attributes.position, m2 = max * max, long = (a, b) => { const k = names.indexOf('position'), x = a[k][0] - b[k][0], y = a[k][1] - b[k][1], z = a[k][2] - b[k][2]; return x * x + y * y + z * z; };
-  let any = false; const e = (i, j) => (P.getX(i) - P.getX(j)) ** 2 + (P.getY(i) - P.getY(j)) ** 2 + (P.getZ(i) - P.getZ(j)) ** 2;
-  for (let i = 0; i < P.count && !any; i += 3) any = e(i, i + 1) > m2 || e(i + 1, i + 2) > m2 || e(i, i + 2) > m2; if (!any) return g;
-  const out = names.map(() => []), read = i => names.map((n, k) => Array.from({ length: size[k] }, (_, q) => g.attributes[n].array[i * size[k] + q])), mid = (a, b) => a.map((v, k) => v.map((c, q) => (c + b[k][q]) / 2)), stack = [];
-  for (let i = 0; i < P.count; i += 3) {
-    stack.push([read(i), read(i + 1), read(i + 2)]);
-    while (stack.length) {
-      const [a, b, c] = stack.pop(), ab = long(a, b), bc = long(b, c), ca = long(c, a), l = Math.max(ab, bc, ca);
-      if (l <= m2) for (const v of [a, b, c]) v.forEach((q, k) => out[k].push(...q)); else if (l === ab) { const m = mid(a, b); stack.push([a, m, c], [m, b, c]); } else if (l === bc) { const m = mid(b, c); stack.push([a, b, m], [a, m, c]); } else { const m = mid(c, a); stack.push([a, b, m], [m, b, c]); }
+  const names = Object.keys(g.attributes), size = names.map(n => g.attributes[n].itemSize), from = names.map(n => g.attributes[n].array), w = size.reduce((a, b) => a + b), at = size.map((_, k) => size.slice(0, k).reduce((a, b) => a + b, 0)), q = at[names.indexOf('position')], m2 = max * max;
+  const P = g.attributes.position.array, n = g.attributes.position.count, far = (a, i, b, j) => { const x = a[i] - b[j], y = a[i + 1] - b[j + 1], z = a[i + 2] - b[j + 2]; return x * x + y * y + z * z; };
+  let any = false; for (let i = 0; i < n * 3 && !any; i += 9) any = far(P, i, P, i + 3) > m2 || far(P, i + 3, P, i + 6) > m2 || far(P, i, P, i + 6) > m2; if (!any) return g;
+  const t = w * 3; let out = new Float32Array(n * w * 2), o = 0, stack = new Float64Array(t * 64), top;
+  const mid = new Float64Array(w);
+  for (let i = 0; i < n; i += 3) {
+    for (let v = 0; v < 3; v++) for (let k = 0; k < size.length; k++) for (let c = 0; c < size[k]; c++) stack[v * w + at[k] + c] = from[k][(i + v) * size[k] + c]; top = 1;
+    while (top) {
+      const k = --top * t, a = k + q, b = a + w, c = b + w, ab = far(stack, a, stack, b), bc = far(stack, b, stack, c), ca = far(stack, c, stack, a), l = Math.max(ab, bc, ca);
+      if (l <= m2) { if (o + t > out.length) { const more = new Float32Array(out.length * 2); more.set(out); out = more; } for (let e = 0; e < t; e++) out[o++] = stack[k + e]; continue; }
+      const [A, B] = l === ab ? [0, 1] : l === bc ? [1, 2] : [2, 0]; for (let e = 0; e < w; e++) mid[e] = (stack[k + A * w + e] + stack[k + B * w + e]) / 2; // the longest edge is cut in the middle: one half stays here, the other goes on top
+      if (k + 2 * t > stack.length) { const more = new Float64Array(stack.length * 2); more.set(stack); stack = more; }
+      stack.copyWithin(k + t, k, k + t); stack.set(mid, k + B * w); stack.set(mid, k + t + A * w); top += 2;
     }
   }
-  const r = new THREE.BufferGeometry(); names.forEach((n, k) => r.setAttribute(n, new THREE.BufferAttribute(new Float32Array(out[k]), size[k]))); g.dispose(); return r;
+  const r = new THREE.BufferGeometry(), count = o / w; names.forEach((name, k) => { const a = new Float32Array(count * size[k]); for (let i = 0; i < count; i++) for (let c = 0; c < size[k]; c++) a[i * size[k] + c] = out[i * w + at[k] + c]; r.setAttribute(name, new THREE.BufferAttribute(a, size[k])); }); g.dispose(); return r;
 }
 
-/** A copy of the level in which flags, spawns, pickups and the like that name a room (`at`) are in level coordinates. */
+/** Work out places of a thing and its parts only while it is visible. */
+export const asleep = o => { o.updateMatrixWorld = function (force) { if (this.visible) THREE.Object3D.prototype.updateMatrixWorld.call(this, force); }; return o; };
+/** Share equal corners between triangles: the graphics card works each one out once. What is drawn stays exactly the same. */
+export function weld(g) {
+  const names = Object.keys(g.attributes), n = g.attributes.position.count, size = names.map(k => g.attributes[k].itemSize), bits = names.map(k => { const a = g.attributes[k].array; return new Uint32Array(a.buffer, a.byteOffset, a.length); });
+  let cells = 1; while (cells < n * 2) cells *= 2; const table = new Int32Array(cells).fill(-1), index = new Uint32Array(n), first = new Uint32Array(n); let m = 0;
+  for (let i = 0; i < n; i++) {
+    let h = 2166136261; for (let k = 0; k < bits.length; k++) for (let c = 0; c < size[k]; c++) h = Math.imul(h ^ bits[k][i * size[k] + c], 16777619) ^ h >>> 15; h = (h ^ h >>> 13) & cells - 1;
+    for (;;) { const e = table[h]; if (e < 0) { table[h] = m; first[m] = i; index[i] = m++; break; } const j = first[e]; let same = true; for (let k = 0; k < bits.length && same; k++) for (let c = 0; c < size[k]; c++) if (bits[k][i * size[k] + c] !== bits[k][j * size[k] + c]) { same = false; break; } if (same) { index[i] = e; break; } h = h + 1 & cells - 1; }
+  }
+  const r = new THREE.BufferGeometry(); names.forEach((name, k) => { const a = g.attributes[name].array, b = new Float32Array(m * size[k]); for (let i = 0; i < m; i++) for (let c = 0; c < size[k]; c++) b[i * size[k] + c] = a[first[i] * size[k] + c]; r.setAttribute(name, new THREE.BufferAttribute(b, size[k])); });
+  r.setIndex(new THREE.BufferAttribute(m < 65536 ? Uint16Array.from(index) : index, 1)); g.dispose(); return r;
+}
+
+/** A copy of the level in which flags, spawns, puddles and the like that name a room (`at`) are in level coordinates. */
 export function settle(level, plan) {
   const room = o => { if (!o.at) return null; const r = plan.byId[o.at]; if (!r) throw new Error(`Unknown room ${o.at}`); return r; };
   const spot = o => { const r = room(o); if (!r) return o; const [x, z] = plan.out(r, o.x, o.z); return { ...o, x, z }; }, list = l => l?.map(spot);
   const region = o => { const r = room(o), b = r ? r.rects.reduce((m, q) => [Math.min(m[0], q[0]), Math.min(m[1], q[1]), Math.max(m[2], q[2]), Math.max(m[3], q[3])]) : null; if (!r) return o;
     const p = plan.in(r, b[0], b[1]), q = plan.in(r, b[2], b[3]), [x0, z0, x1, z1] = plan.rect(r, [o.x0 ?? Math.min(p[0], q[0]), o.z0 ?? Math.min(p[1], q[1]), o.x1 ?? Math.max(p[0], q[0]), o.z1 ?? Math.max(p[1], q[1])]); return { ...o, x0, z0, x1, z1 }; };
   const spawns = Object.fromEntries(Object.entries(level.spawns).map(([k, s]) => { const r = room(s), [a, b] = s.facing; return [k, { ...s, facing: r ? [a * COS[r.turn] + b * SIN[r.turn], -a * SIN[r.turn] + b * COS[r.turn]] : s.facing, regions: s.regions.map(q => region({ at: s.at, ...q })) }]; }));
-  return { ...level, points: list(level.points), pickups: list(level.pickups), puddles: list(level.puddles), hazards: list(level.hazards), bases: level.bases && { ...level.bases, buildings: level.bases.buildings.map(b => { const r = room(b); return r ? { ...spot(b), turn: (b.turn ?? 0) + r.turn } : b; }) }, spawns, rover: level.rover && { ...level.rover, path: level.rover.path.map(([x, z]) => { const o = spot({ at: level.rover.at, x, z }); return [o.x, o.z]; }) } };
+  return { ...level, points: list(level.points), puddles: list(level.puddles), hazards: list(level.hazards), bases: level.bases && { ...level.bases, buildings: level.bases.buildings.map(b => { const r = room(b); return r ? { ...spot(b), turn: (b.turn ?? 0) + r.turn } : b; }) }, spawns, rover: level.rover && { ...level.rover, path: level.rover.path.map(([x, z]) => { const o = spot({ at: level.rover.at, x, z }); return [o.x, o.z]; }) } };
 }

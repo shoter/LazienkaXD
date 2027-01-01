@@ -1,5 +1,6 @@
 // The deploy screen: a map on which the player picks where the next soldier comes in. It only chooses; main.js opens and closes it.
 import { teamOf } from './teams.js';
+import { CLASSES } from './classes.js';
 
 const $ = id => document.getElementById(id), BASE = '0';
 
@@ -7,6 +8,8 @@ export class DeployScreen {
   /** go(point or null, vehicle or undefined): called when the player is ready and the wait is over. */
   constructor(go) {
     this.go = go; this.game = null; $('dgo').onclick = () => this.confirm();
+    this.role = 'rifleman'; try { const r = localStorage.getItem('lxd-class'); if (CLASSES[r]) this.role = r; } catch { /* private mode */ }
+    this.roles = Object.entries(CLASSES).map(([id, c]) => { const b = document.createElement('button'); b.type = 'button'; b.innerHTML = '<kbd></kbd><b></b><span></span>'; b.children[0].textContent = c.key; b.children[1].textContent = c.name; b.onclick = () => this.pickRole(id); b.ondblclick = () => this.confirm(); $('dclass').append(b); return { id, b }; });
     $('dmap').onpointerdown = () => $('dgo').focus({ preventScroll: true });
   }
   /** A new match: back to the base, and new buttons for the level's flags. */
@@ -19,8 +22,10 @@ export class DeployScreen {
       row.innerHTML = '<kbd></kbd><b></b><i></i>'; row.children[0].textContent = s.id; row.children[1].textContent = s.name;
       for (const b of [pin, row]) { b.onclick = () => this.select(s.id); b.ondblclick = () => { this.select(s.id); this.confirm(); }; } $('dspots').append(pin); $('dlist').append(row); return { ...s, pin, row };
     });
-    this.attachRides(game.fleet);
+    for (const { id, b } of this.roles) b.children[2].textContent = CLASSES[id].about.filter(t => game.fleet || !/vehicle/.test(t)).join('. '); this.attachRides(game.fleet); this.pickRole(this.role);
   }
+  /** The class of the next soldier, also of one that comes in with a vehicle. Remembered. */
+  pickRole(id) { this.role = id; try { localStorage.setItem('lxd-class', id); } catch { /* private mode */ } for (const r of this.roles) { r.b.classList.toggle('on', r.id === id); r.b.setAttribute('aria-pressed', r.id === id); } }
   // ---------------------------------------------------------------- vehicles, in levels that have them
   attachRides(fleet) {
     this.fleet = fleet; this.ride = null; this.yards = []; this.rides = []; $('drides').hidden = !fleet; $('drule').hidden = !fleet; $('drides').replaceChildren(); if (!fleet) return;
@@ -59,17 +64,17 @@ export class DeployScreen {
   }
   key(e) {
     const c = e.code; if (c === 'Enter' || c === 'NumpadEnter' || c === 'Space') { e.preventDefault(); this.confirm(); return; }
-    if (c === 'Digit0' || c === 'Numpad0') return this.select(BASE); if (this.fleet && /^(Digit|Numpad)[1-6]$/.test(c)) return this.pickRide(this.rides[c.at(-1) - 1].kind, true); if (/^Key[A-Z]$/.test(c) && this.get(c[3])) return this.select(c[3]);
+    if (c === 'Digit0' || c === 'Numpad0') return this.select(BASE); const role = this.roles.find(r => c === 'Key' + CLASSES[r.id].key); if (role) return this.pickRole(role.id); if (this.fleet && /^(Digit|Numpad)[1-6]$/.test(c)) return this.pickRide(this.rides[c.at(-1) - 1].kind, true); if (/^Key[A-Z]$/.test(c) && this.get(c[3])) return this.select(c[3]);
     const dir = { ArrowUp: [0, -1], ArrowDown: [0, 1], ArrowLeft: [-1, 0], ArrowRight: [1, 0] }[c]; if (!dir) return; e.preventDefault();
     const at = this.get(this.choice); let best = null, bv = Infinity; for (const s of this.spots) if (s !== at && this.free(s)) { const x = s.x - at.x, z = s.z - at.z, on = x * dir[0] + z * dir[1], off = Math.abs(x * dir[1]) + Math.abs(z * dir[0]); if (on > .01 && on + off * 2 < bv) { bv = on + off * 2; best = s; } } if (best) this.select(best.id);
   }
   layout() {
     const box = $('dframe'), W = box.clientWidth, H = box.clientHeight, a = this.map.aspect, w = Math.floor(Math.min(W, H * a)), h = Math.floor(w / a), q = Math.min(2, devicePixelRatio), c = $('dmap'); if (!w || !h) return;
     c.width = w * q; c.height = h * q; $('dsheet').style.width = w + 'px'; $('dsheet').style.height = h + 'px'; this.scale = q; const v = this.map.view(w, h);
-    for (const s of this.spots) { s.pin.style.left = Math.max(14, Math.min(w - 14, (s.x - v.x) * v.k)) + 'px'; s.pin.style.top = Math.max(14, Math.min(h - 14, (s.z - v.z) * v.k)) + 'px'; }
-    for (const s of this.yards) { s.pin.style.left = Math.max(14, Math.min(w - 14, (s.x - v.x) * v.k)) + 'px'; s.pin.style.top = Math.max(14, Math.min(h - 14, (s.z - v.z) * v.k)) + 'px'; } const pins = [...this.spots, ...this.yards];
+    const pins = [...this.spots, ...this.yards], inX = x => Math.max(14, Math.min(w - 14, x)), inY = y => Math.max(14, Math.min(h - 14, y)), at = pins.map(s => [inX((s.x - v.x) * v.k), inY((s.z - v.z) * v.k)]);
     // Pins that would cover each other move apart: a base lies close to its first flag.
-    const gap = this.small ? 32 : 31; for (let n = 0; n < (this.small ? 40 : 12); n++) for (const [i, a] of pins.entries()) for (const b of pins.slice(i + 1)) { const x = parseFloat(b.pin.style.left) - parseFloat(a.pin.style.left), y = parseFloat(b.pin.style.top) - parseFloat(a.pin.style.top), d = Math.hypot(x, y); if (d < gap) { const k = (gap - d) / 2 / (d || 1), dx = d ? x * k : 8, dy = y * k; const put = (p, X, Y) => { p.style.left = Math.max(14, Math.min(w - 14, parseFloat(p.style.left) + X)) + 'px'; p.style.top = Math.max(14, Math.min(h - 14, parseFloat(p.style.top) + Y)) + 'px'; }; put(a.pin, -dx, -dy); put(b.pin, dx, dy); } }
+    const gap = this.small ? 32 : 31; for (let n = 0; n < (this.small ? 40 : 12); n++) for (let i = 0; i < at.length; i++) for (let j = i + 1; j < at.length; j++) { const a = at[i], b = at[j], x = b[0] - a[0], y = b[1] - a[1], d = Math.hypot(x, y); if (d < gap) { const k = (gap - d) / 2 / (d || 1), dx = d ? x * k : 8, dy = y * k; a[0] = inX(a[0] - dx); a[1] = inY(a[1] - dy); b[0] = inX(b[0] + dx); b[1] = inY(b[1] + dy); } }
+    pins.forEach((s, i) => { s.pin.style.left = at[i][0] + 'px'; s.pin.style.top = at[i][1] + 'px'; });
   }
   /** Every frame while open. */
   tick() {

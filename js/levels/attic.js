@@ -9,7 +9,7 @@ import { LAYOUT, buildBattle } from './attic/battle.js';
 export default {
   ...card('attic'),
   halfX: ROOM.frame, halfZ: ROOM.knee, ceiling: ROOM.top, ceilingAt: (x, z) => roofAt(z), far: 60,
-  ...LAYOUT, // flags, spawns, pickups and the robot vacuum
+  ...LAYOUT, // flags, spawns and the robot vacuum
   background: 0xdfe6e6, fog: { color: 0xb9b2ac, near: 5, far: 22 },
   lighting: {
     exposure: .95, environment: .3, hemi: { sky: 0xdfe8ec, ground: 0x9a8f88, intensity: .6 },

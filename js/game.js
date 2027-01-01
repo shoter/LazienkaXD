@@ -1,23 +1,15 @@
 // Simulation: soldiers, weapons, AI, capture points, tickets. Rendering-agnostic apart from the models it moves.
 import * as THREE from 'three';
 import { S, STEP, BODY } from './kit.js';
+import { asleep } from './rooms.js';
 import { buildNav } from './nav.js';
-import { makeSoldier, keep, Troops } from './soldiers.js';
+import { keep, Troops, makeSoldier, makeMedkit } from './soldiers.js';
+import { WEAPONS, AIW, NADES, ROCKETS, KIT, SELF, FIX, MIX, arms } from './classes.js';
 import { TEAMS, teamOf, shapePath } from './teams.js';
-import { play, crowded } from './audio.js';
+import { play, crowded, setRoom } from './audio.js';
 
 export const TEAM_SIZE = 12, MAX_SIZE = 50, SQUADS = 30, START_TICKETS = 250, EYE = 1.6, RESPAWN = 4; // RESPAWN: seconds the player waits; SQUADS: most squad soldiers of one side alive at a time
 const G = 24, HIT_R = .4, POINT_R = .23; // POINT_R: default capture radius in metres
-const KINDS = ['rifle', 'rifle', 'mg', 'rifle', 'bazooka', 'sniper', 'rifle', 'mg', 'rifle', 'rifle', 'bazooka', 'sniper'];
-export const WEAPONS = {
-  rifle: { label: 'M16', dmg: 20, rate: .11, mag: 30, reserve: Infinity, reload: 1.5, spread: .012, auto: true, recoil: .006, sound: 'rifle', zoom: 46 },
-  sniper: { label: 'Sniper', dmg: 95, rate: 1.0, mag: 5, reserve: 20, reload: 2.2, spread: .03, zoomSpread: .0004, recoil: .03, sound: 'sniper', zoom: 14 },
-  bazooka: { label: 'Bazooka', dmg: 110, rate: .4, mag: 1, reserve: 5, reload: 1.9, spread: .004, recoil: .04, rocket: true, zoom: 46 },
-};
-const AIW = {
-  rifle: { dmg: 11, rate: .13, burst: 4, pause: 1.0, err: .035, range: 34, sound: 'rifle' }, mg: { dmg: 8, rate: .085, burst: 12, pause: 1.6, err: .05, range: 32, sound: 'mg' },
-  sniper: { dmg: 60, rate: 1, burst: 1, pause: 2.6, err: .012, range: 60, sound: 'sniper' }, bazooka: { dmg: 90, rate: 1, burst: 1, pause: 4.6, err: .03, range: 36, rocket: true },
-};
 export const DIFF = { easy: { err: 1.6, dmg: .45, edge: .08 }, normal: { err: 1.1, dmg: .7, edge: 0 }, hard: { err: .8, dmg: 1.0, edge: -.08 } };
 
 const PLAIN = { err: 1.1 }; // aim of the player's own side, and of everyone while the computer plays by itself
@@ -25,8 +17,10 @@ const PLAIN = { err: 1.1 }; // aim of the player's own side, and of everyone whi
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z), rand = (a, b) => a + Math.random() * (b - a), pick = a => a[Math.random() * a.length | 0];
 const RANKS = ['Pvt.', 'Cpl.', 'Sgt.', 'Spc.', 'Lt.'];
 const INF = 1e6, gauss = () => (Math.random() + Math.random() + Math.random() - 1.5) * 1.15;
+const kitM = new THREE.Matrix4(), tint = new THREE.Color();
 const tmp = V(), tmp2 = V(), step = { x: 0, z: 0 };
 
+const ECHO = { bathroom: 'tiles', bath: 'tiles', attic: 'wood', hall: 'wood', stairs: 'wood' }; // by level, or by room on a level with a floor plan
 export class Game {
   /** world: what buildStage() returns. Everything about the room comes from there. */
   constructor(scene, world, fx, hooks) {
@@ -55,13 +49,14 @@ export class Game {
     const [h0, h1] = this.home, ax = h1.mx - h0.mx, az = h1.mz - h0.mz; for (const p of this.points) p.forward = p.x * ax + p.z * az;
     this.followFlow = null; this.followT = 0;
     this.me = 0; // the player's side
-    this.soldiers = []; this.shots = []; this.pickups = []; this.diff = DIFF.normal; this.listener = V();
+    this.role = 'rifleman'; // the player's class, from the deploy screen; counts from the next soldier on
+    this.soldiers = []; this.shots = []; this.kits = []; this.diff = DIFF.normal; this.listener = V();
     for (const t of this.sides) for (let i = 0; i < size; i++) {
-      const kind = KINDS[i % 12], m = makeSoldier(t, kind);
-      this.soldiers.push({ team: t, i, kind, name: '', m, pos: V(), vel: V(), yaw: 0, pitch: 0, hp: 100, alive: false, isPlayer: false, walk: 0, kills: 0, deaths: 0, gait: 0 });
+      const role = MIX[i % MIX.length], kind = arms(role)[0], m = makeSoldier(t, kind, role);
+      this.soldiers.push({ team: t, i, role, kind, name: '', m, pos: V(), vel: V(), yaw: 0, pitch: 0, hp: 100, alive: false, isPlayer: false, walk: 0, kills: 0, deaths: 0, gait: 0 });
     }
     this.ranks = new Troops(this.troops, teams * (size + (world.Fleet ? SQUADS + 5 : 0)));
-    this.rover = this.makeRover(); this.player = this.soldiers[0]; this.flags(); this.makePickups(); this.fleet = world.Fleet ? new world.Fleet(this) : null; this.reset(false);
+    this.rover = this.makeRover(); this.player = this.soldiers[0]; this.flags(); this.circles(); this.fleet = world.Fleet ? new world.Fleet(this) : null; this.reset(false);
   }
   /** withPlayer: the first soldier of side `team` becomes the player's and stays out of the battle until deploy() puts it in. */
   reset(withPlayer, team = this.me) {
@@ -71,10 +66,10 @@ export class Game {
     this.time = 0; this.over = false; this.leakStage = 0; this.squad = false; this.hurtT = 0; this.order = []; this.orderT = 20;
     for (const p of this.points) { p.owner = p.side = p.start; p.cap = p.start < 0 ? 0 : 1; p.count = zero(); if (p.start >= 0) this.own[p.start]++; this.paintFlag(p); }
     for (const s of this.shots) this.troops.remove(s.mesh); this.shots = [];
-    for (const p of this.pickups) p.wait = 0;
+    for (const k of this.kits) this.props.remove(k.g); this.kits = []; this.care = this.sides.map(() => ({ kits: 0, healed: 0, self: 0, fixed: 0, rockets: 0 })); // care: what medics and engineers did, for tests and balance
     if (this.rover) { Object.assign(this.rover, { s: 0, wait: this.rover.first, on: false }); this.placeRover(1); }
     for (const p of this.world.puddles) p.r = p.base;
-    for (const s of this.soldiers) { s.isPlayer = withPlayer && s === this.player; s.name = s.isPlayer ? 'You' : RANKS[s.i / 12 | 0] + ' ' + TEAMS[s.team].names[s.i % 12]; s.m.up.visible = true; for (const l of s.m.legs) l.visible = true; s.kills = s.deaths = 0; this.spawn(s, true); }
+    for (const s of this.soldiers) { s.isPlayer = withPlayer && s === this.player; s.name = s.isPlayer ? 'You' : RANKS[s.i / 12 | 0] + ' ' + TEAMS[s.team].names[s.i % 12]; s.role = s.isPlayer ? this.role : MIX[s.i % MIX.length]; s.kitAt = s.selfAt = 0; s.m.hide = false; s.kills = s.deaths = 0; this.spawn(s, true); }
     if (this.crowd) this.parade();
     if (withPlayer) { const s = this.player; s.alive = false; s.deadT = 99; s.fall = 0; s.fallDir = -1; s.m.root.visible = false; }
   }
@@ -86,7 +81,7 @@ export class Game {
       const g = new THREE.Group(), a = new THREE.Mesh(pole, new THREE.MeshStandardMaterial({ color: 0xe5c792, roughness: .7 })); a.position.y = 3; a.castShadow = true;
       p.cloth = new THREE.Mesh(cloth.clone(), new THREE.MeshStandardMaterial({ side: THREE.DoubleSide, roughness: .8, map: this.emblem(-1) })); p.cloth.position.set(1.25, 5.2, 0); p.cloth.castShadow = true;
       p.ring = new THREE.Mesh(rg, new THREE.MeshBasicMaterial({ transparent: true, opacity: .55, depthWrite: false })); p.ring.position.y = .32; const k = p.r / (POINT_R * S); p.ring.scale.set(k, 1, k);
-      p.mast = g; g.add(a, p.cloth, p.ring); g.position.set(p.x, p.y, p.z); this.props.add(g); this.paintFlag(p);
+      p.mast = asleep(g); g.add(a, p.cloth, p.ring); g.position.set(p.x, p.y, p.z); this.props.add(g); this.paintFlag(p);
     }
   }
   /** A flag carries its side's shape as well as the colour; nobody's flag is plain. */
@@ -96,15 +91,6 @@ export class Game {
     const tex = all[t] = new THREE.CanvasTexture(c); tex.colorSpace = THREE.SRGBColorSpace; return tex;
   }
   paintFlag(p) { p.cloth.material.map = this.emblem(p.owner); p.ring.material.color.setHex(teamOf(p.owner).flag); }
-  makePickups() {
-    const red = new THREE.MeshStandardMaterial({ color: 0xd43a2c, roughness: .4 }), white = new THREE.MeshStandardMaterial({ color: 0xf5f3ec, roughness: .5 }), olive = new THREE.MeshStandardMaterial({ color: 0x4d5a2b, roughness: .5 }), gold = new THREE.MeshStandardMaterial({ color: 0xe9b93a, roughness: .3, metalness: .6 });
-    const b = (w, h, d, m, x = 0, y = 0, z = 0) => { const o = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), m); o.position.set(x, y, z); o.castShadow = true; return o; };
-    for (const { type, ...at } of this.level.pickups) {
-      const g = new THREE.Group();
-      if (type === 'health') g.add(b(.9, .6, .6, white), b(.5, .15, .62, red), b(.15, .5, .625, red)); else { g.add(b(.95, .55, .6, olive)); for (let i = -1; i < 2; i++) g.add(b(.12, .45, .12, gold, i * .25, .4)); }
-      const x = at.x * S, z = at.z * S, y = this.field.height(x, z, at.y === undefined ? Infinity : at.y * S + STEP); g.position.set(x, y + .8, z); this.props.add(g); this.pickups.push({ type, x, y, z, g, wait: 0 });
-    }
-  }
 
   // ---------------------------------------------------------------- lifecycle
   /** Enemies of a side standing at a flag. */
@@ -154,16 +140,19 @@ export class Game {
     at ??= first ? null : this.reinforce(s); let cells = (s.isPlayer ? at?.near : at?.cells) ?? this.base[s.team]; if (!cells.length) cells = this.base[s.team];
     const c = s.isPlayer || this.teams > 2 && !first ? this.cover(cells, s.team) : pick(cells), { cellX, cellY, cellZ } = this.nav, f = this.field; const inside = (v, lo, hi) => Math.max(.5 + lo, Math.min(hi - .5, v + rand(-.3, .3))); s.pos.set(inside(cellX(c), f.x0, f.x1), cellY(c), inside(cellZ(c), f.z0, f.z1)); s.pos.y = f.height(s.pos.x, s.pos.z, cellY(c) + STEP); s.vel.set(0, 0, 0);
     s.hp = 100; s.alive = true; s.downT = s.safeT = 0; s.yaw = at && s.isPlayer ? this.outlook(c, s.team) ?? this.facing[s.team] : this.facing[s.team]; s.pitch = 0; s.grounded = true; s.born = this.time; s.hurtT = -9;
-    s.target = null; s.goal = null; s.think = rand(0, .4); s.shotT = 0; s.burst = 0; s.goalT = 0; s.strafe = 0; s.strafeT = 0; s.stuck = 0; s.sideT = 0; s.escN = -1; s.escT = 0; s.nadeT = rand(6, 16); s.wander = null; s.seen = 0; s.vehicle = s.chute = null;
-    const m = s.m; m.root.visible = true; m.body.rotation.set(0, 0, 0); m.body.position.set(0, 0, 0); m.body.scale.set(1, 1, 1);
-    if (s.isPlayer) { s.weapon = 'rifle'; s.ammo = {}; for (const k in WEAPONS) s.ammo[k] = [WEAPONS[k].mag, WEAPONS[k].reserve]; s.nades = 3; s.reloadT = 0; m.setKind('rifle'); this.hooks.spawned?.(s); } else m.setKind(s.kind);
+    s.target = null; s.goal = null; s.think = rand(0, .4); s.shotT = 0; s.burst = 0; s.goalT = 0; s.strafe = 0; s.strafeT = 0; s.stuck = 0; s.sideT = 0; s.escN = -1; s.escT = 0; s.nadeT = rand(6, 16); s.wander = null; s.seen = 0; s.vehicle = s.chute = null; s.job = null; s.jobOff = 0; s.healT = 0; s.fixT = 0; s.rockets = ROCKETS.max; s.rocketT = ROCKETS.refill;
+    const m = s.m; m.root.visible = true; m.tip = m.roll = m.lift = 0; m.wide = m.tall = 1;
+    if (s.isPlayer) s.role = this.role; s.kind = arms(s.role)[0]; m.setRole(s.role); m.setKind(s.kind);
+    if (s.isPlayer) { s.weapon = s.kind; s.ammo = {}; s.refill = {}; for (const k in WEAPONS) { s.ammo[k] = [WEAPONS[k].mag, WEAPONS[k].reserve]; s.refill[k] = WEAPONS[k].refill; } s.nades = NADES.max; s.nadeBack = NADES.refill; s.reloadT = 0; this.hooks.spawned?.(s); }
   }
   /** Direction from a cell along the way to the nearest flag the side does not hold. */
   outlook(c, team) {
     const { cellX, cellZ } = this.nav; let flow = null, d = 1e8; for (const p of this.points) if (p.owner !== team && p.flow.dist[c] < d) { d = p.flow.dist[c]; flow = p.flow; } if (!flow) return null;
     let n = c; for (let k = 0; k < 7 && flow.next[n] >= 0; k++) n = flow.next[n]; return n === c ? null : Math.atan2(cellX(n) - cellX(c), cellZ(n) - cellZ(c));
   }
-  sound(name, p, vol = 1) { const d = p.distanceTo(this.listener); const r = this.listenRight; play(name, vol / (1 + d * d * .006), r ? tmp.copy(p).sub(this.listener).dot(r) / (d + 2) : 0); }
+  sound(name, p, vol = 1, rate) { const d = p.distanceTo(this.listener), r = this.listenRight, me = this.player, own = me.alive && p.distanceToSquared(me.pos) < (me.vehicle ? 36 : 5); play(name, vol / (1 + d * d * .006), r ? tmp.copy(p).sub(this.listener).dot(r) / (d + 2) : 0, own ? undefined : d, rate); } // what the player does itself is not muffled
+  /** The echo of the room the listener is in; in a doorway and in a wall the last one stays. */
+  echo() { const { plan, level } = this.world, r = plan?.roomAt(this.listener.x, this.listener.z); if (plan && !r) return; setRoom(ECHO[plan ? r.id : level.id] ?? 'room'); }
   damage(s, amt, by, dir, head) {
     if (!s.alive || this.over || s.vehicle) return;
     if (s.isPlayer) amt *= this.diff.dmg; if (this.time - s.born < 1.5) return;
@@ -171,7 +160,7 @@ export class Game {
     if (s.isPlayer) this.hooks.hurt?.(by); if (by?.isPlayer) this.hooks.hit?.(s.hp <= 0, head);
     if (!s.isPlayer && by && by.team !== s.team && !s.target) { s.target = by.vehicle ?? by; s.seen = 0; }
     if (s.hp > 0) return;
-    s.alive = false; s.deadT = 0; s.deaths++; s.fall = rand(-1, 1); s.fallDir = Math.random() < .7 ? -1 : 1;
+    s.alive = false; s.deadT = 0; s.deaths++; s.fall = rand(-1, 1); s.fallDir = Math.random() < .7 ? -1 : 1; this.sound('fall', s.pos, .5);
     if (by && by !== s && by.team !== s.team) by.kills++;
     if (!s.extra) this.tickets[s.team] = Math.max(0, this.tickets[s.team] - 1);
     this.fx.emit(s.pos.x, s.pos.y + 1, s.pos.z, 12, TEAMS[s.team].flag, 6, .11, .9); if (s.isPlayer) s.m.setKind(s.weapon);
@@ -181,7 +170,8 @@ export class Game {
   // ---------------------------------------------------------------- movement
   slowAt(p) { let k = 1; for (const w of this.world.wet) if (w.slow < k && Math.abs(p.y - w.y) < .5 && Math.hypot(p.x - w.x, p.z - w.z) < w.r) k = w.slow; return k; }
   move(s, vx, vz, dt) {
-    const f = this.field, p = s.pos, top = p.y + STEP, height = (x, z) => f.height(x, z, top);
+    const p = s.pos, rest = !vx && !vz && s.grounded && !s.chute && s.vel.y === 0, { x: x0, y: y0, z: z0 } = p; if (rest && s.restX === x0 && s.restY === y0 && s.restZ === z0) return false; // stood here before, and nothing came of it
+    let slid = false; const f = this.field, top = p.y + STEP, height = (x, z) => f.height(x, z, top);
     const blocked = (x, z) => { if (x < f.x0 + .45 || x > f.x1 - .45 || z < f.z0 + .45 || z > f.z1 - .45) return true; const g = height(x, z); return g > top || f.headroom(x, z, top) - Math.max(g, p.y) < BODY; };
     let hit = false;
     const nx = p.x + vx * dt, nz = p.z + vz * dt, ox = Math.sign(vx) * .38, oz = Math.sign(vz) * .38;
@@ -192,13 +182,14 @@ export class Game {
     if (p.y <= g || (s.grounded && s.vel.y <= 0 && p.y - g < .5)) {
       if (s.vel.y < -9) this.sound('step', p, 1); p.y = p.y < g - .3 ? Math.min(g, p.y + 9 * dt + .05) : g; s.vel.y = 0; s.grounded = true;
       const gx = (height(p.x + .3, p.z) - height(p.x - .3, p.z)) / .6, gz = (height(p.x, p.z + .3) - height(p.x, p.z - .3)) / .6, l = Math.hypot(gx, gz);
-      if (l > 1.25 && l < 6) { const sx = -gx / l * 5 * dt, sz = -gz / l * 5 * dt; if (!blocked(p.x + sx, p.z)) p.x += sx; if (!blocked(p.x, p.z + sz)) p.z += sz; }
+      if (l > 1.25 && l < 6) { slid = true; const sx = -gx / l * 5 * dt, sz = -gz / l * 5 * dt; if (!blocked(p.x + sx, p.z)) p.x += sx; if (!blocked(p.x, p.z + sz)) p.z += sz; }
     } else s.grounded = false;
+    if (rest && !slid && s.grounded && p.x === x0 && p.y === y0 && p.z === z0) { s.restX = x0; s.restY = y0; s.restZ = z0; }
     return hit;
   }
 
   // ---------------------------------------------------------------- shooting
-  muzzle(s, out = V()) { const side = s.kind === 'bazooka' && !s.isPlayer || s.isPlayer && s.weapon === 'bazooka' ? .2 : .06, sy = Math.sin(s.yaw), cy = Math.cos(s.yaw); return out.set(s.pos.x + sy * .8 - cy * side, s.pos.y + 1.3 + Math.sin(s.pitch) * .8, s.pos.z + cy * .8 + sy * side); }
+  muzzle(s, out = V()) { const side = (s.isPlayer ? s.weapon : s.kind) === 'bazooka' ? .2 : .06, sy = Math.sin(s.yaw), cy = Math.cos(s.yaw); return out.set(s.pos.x + sy * .8 - cy * side, s.pos.y + 1.3 + Math.sin(s.pitch) * .8, s.pos.z + cy * .8 + sy * side); }
   eye(s, out) { return out.set(s.pos.x, s.pos.y + EYE - .1, s.pos.z); }
   sees(a, b) { const o = this.eye(a, V()), d = V(b.pos.x, b.pos.y + 1.2, b.pos.z).sub(o), l = d.length(); d.divideScalar(l || 1); return this.rayRover(o, d, l) >= l && this.field.ray(o, d, l, .4) >= l - .01; }
   /** Nearest enemy of `team` hit by the ray before `max`. */
@@ -339,15 +330,15 @@ export class Game {
     if (n > 7) for (let k = 0, m = n - 7; k < Math.min(5, m); k++) { s.look = ((s.look ?? 0) + 1) % m; const e = c[7 + s.look][1]; if (this.sees(s, e)) return e; } return null;
   }
   ai(s, dt) {
-    const w = AIW[s.kind], cfg = this.player.isPlayer && s.team !== this.me ? this.diff : PLAIN, p = s.pos, { cellAt, cellX, cellZ } = this.nav;
-    s.think -= dt; s.goalT -= dt; s.shotT -= dt; s.nadeT -= dt;
+    const w = AIW[s.kind] ?? AIW.sniper, cfg = this.player.isPlayer && s.team !== this.me ? this.diff : PLAIN, p = s.pos, { cellAt, cellX, cellZ } = this.nav;
+    s.think -= dt; s.goalT -= dt; s.shotT -= dt; s.nadeT -= dt; if (s.rockets < ROCKETS.max && (s.rocketT -= dt) <= 0) { s.rockets++; s.rocketT = ROCKETS.refill; }
     if (s.think <= 0) {
       s.think = rand(.22, .42);
-      let t = null; if (this.crowd) t = this.lookout(s, w.range); else {
-      const c = []; for (const e of this.soldiers) if (e.alive && e.team !== s.team && !e.vehicle) { const d = e.pos.distanceTo(p); if (d < w.range) c.push([d + (e === s.target ? -4 : 0), e]); }
+      const range = AIW[arms(s.role)[0]].range; let t = null; if (this.crowd) t = this.lookout(s, range); else {
+      const c = []; for (const e of this.soldiers) if (e.alive && e.team !== s.team && !e.vehicle) { const d = e.pos.distanceTo(p); if (d < range) c.push([d + (e === s.target ? -4 : 0), e]); }
       c.sort((a, b) => a[0] - b[0]); for (let i = 0; i < Math.min(this.teams > 2 ? 6 : 4, c.length); i++) if (this.sees(s, c[i][1])) { t = c[i][1]; break; } }
-      if (this.fleet) t = this.armour(s, t, w.range);
-      if (t !== s.target) { s.target = t; s.seen = 0; }
+      if (this.fleet) t = this.armour(s, t, range);
+      if (t !== s.target) { s.target = t; s.seen = 0; } this.duty(s); this.arm(s);
       const done = s.goal && s.goal.owner === s.team && s.goal.cap > .95 && !this.foes(s.goal, s.team);
       if (!s.goal || s.goalT <= 0 || (done && Math.random() < .12)) { s.goal = this.chooseGoal(s); s.goalT = rand(14, 26); s.wander = null; }
     }
@@ -370,6 +361,12 @@ export class Game {
         else if (off > .95) { tx = cellX(c); tz = cellZ(c); } else if (n2 >= 0) { tx = tx * .6 + cellX(n2) * .4; tz = tz * .6 + cellZ(n2) * .4; } const dx = tx - p.x, dz = tz - p.z, l = Math.hypot(dx, dz) || 1; mx = dx / l; mz = dz / l; }
       else if (c < 0) { s.stuck += dt; }
     }
+    // An errand nearby: to somebody hurt, a medkit or a broken vehicle, straight there.
+    const job = s.healT > 0 ? null : (!t || s.job?.v) && s.job; let face = null, going = false; if (s.healT > 0 && !t) { travel = false; mx = mz = 0; }
+    if (job) {
+      travel = false; mx = mz = 0; const v = job.v, q = v ? v.pos : job, dx = q.x - p.x, dz = q.z - p.z, l = Math.hypot(dx, dz) || 1;
+      if (v && this.fleet.gap(v, tmp.set(p.x, p.y + .8, p.z)) < FIX.reach - .5) { face = Math.atan2(dx, dz); this.repair(s, v, dt); } else if (v || l > job.r) { mx = dx / l; mz = dz / l; going = true; }
+    }
     const v = this.rover; // out of the way of the machine, mostly
     if (v?.on && p.y < v.height) { const x = p.x - v.x, z = p.z - v.z, ahead = x * v.dx + z * v.dz, off = x * -v.dz + z * v.dx; if (ahead > -1 && ahead < 8 && Math.abs(off) < v.r + 1) { const q = Math.sign(off || 1) * 1.3; mx = mx * .4 - v.dz * q; mz = mz * .4 + v.dx * q; } }
     // Separation keeps squads from merging into one blob.
@@ -378,15 +375,16 @@ export class Game {
     if (s.sideT > 0) { s.sideT -= dt; const a = s.sideDir; const ox = mx; mx = mx * .3 - mz * a; mz = mz * .3 + ox * a; }
     const l = Math.hypot(mx, mz); if (l > 1) { mx /= l; mz /= l; } speed *= this.slowAt(p);
     const bx = p.x, bz = p.z; this.move(s, mx * speed, mz * speed, dt); const went = Math.hypot(p.x - bx, p.z - bz);
-    if (travel && went < speed * dt * .25) s.stuck += dt; else s.stuck = Math.max(0, s.stuck - dt * (travel ? .5 : 2));
+    if (going && s.stuck > 1.2) { s.job = null; s.jobOff = this.time + 7; }
+    if ((travel || going) && went < speed * dt * .25) s.stuck += dt; else s.stuck = Math.max(0, s.stuck - dt * (travel ? .5 : 2));
     if (s.stuck > .5 && s.sideT <= 0) { s.sideT = .5; s.sideDir = pick([-1, 1]); if (s.grounded) { s.vel.y = 8; s.grounded = false; } }
     if (s.stuck > 6) { this.spawn(s, true); return; } // hopelessly wedged: quietly redeploy
     s.speed = went / dt; s.backwards = false;
     // Aim.
-    let wantYaw = l > .1 ? Math.atan2(mx, mz) : s.yaw, wantPitch = 0;
-    if (t) { const dx = t.pos.x - p.x, dz = t.pos.z - p.z, dy = t.pos.y - p.y - .1; wantYaw = Math.atan2(dx, dz); wantPitch = Math.atan2(dy, Math.hypot(dx, dz)); }
+    let wantYaw = face !== null ? face : l > .1 ? Math.atan2(mx, mz) : s.yaw, wantPitch = 0;
+    if (t && !job) { const dx = t.pos.x - p.x, dz = t.pos.z - p.z, dy = t.pos.y - p.y - .1; wantYaw = Math.atan2(dx, dz); wantPitch = Math.atan2(dy, Math.hypot(dx, dz)); }
     let da = (wantYaw - s.yaw) % (Math.PI * 2); if (da > Math.PI) da -= Math.PI * 2; if (da < -Math.PI) da += Math.PI * 2; s.yaw += da * Math.min(1, dt * 9); s.pitch += (wantPitch - s.pitch) * Math.min(1, dt * 9);
-    if (!t || s.seen < .45 || Math.abs(da) > .35) return;
+    if (!t || job || s.healT > 0 || s.seen < .45 || Math.abs(da) > .35) return;
     const d = p.distanceTo(t.pos);
     if (s.nadeT <= 0 && !t.plane && d > 7 && d < 19 && t.pos.y - p.y < 4) {
       s.nadeT = rand(16, 30); const T = .95, from = this.eye(s, V()); this.grenade(s, from, V((t.pos.x - from.x) / T + gauss(), (t.pos.y - from.y) / T + G * .4 * T, (t.pos.z - from.z) / T + gauss())); return;
@@ -394,16 +392,76 @@ export class Game {
     if (s.shotT <= 0) {
       if (w.rocket && d < 6.5) { s.shotT = .5; return; }
       if (s.burst <= 0) s.burst = w.burst; s.burst--; s.shotT = s.burst > 0 ? w.rate : w.pause * rand(.7, 1.4);
-      const from = this.muzzle(s), e = w.err * cfg.err * (t.isPlayer && t.speed > 4 ? 1.35 : 1), dir = V(t.pos.x, t.pos.y + (w.rocket ? .5 : 1.05), t.pos.z); if (t.veh && w.rocket) dir.addScaledVector(t.vel, d / 38); dir.sub(from).normalize(); dir.x += gauss() * e; dir.y += gauss() * e * .7; dir.z += gauss() * e; dir.normalize();
-      if (w.rocket) this.rocket(s, from, dir, w.dmg); else { this.hitscan(s, from, dir, w.dmg, 70); this.sound(w.sound, p, .55); }
+      const from = this.muzzle(s), e = w.err * cfg.err * (t.isPlayer && t.speed > 4 ? 1.35 : 1), dir = V(t.pos.x, t.pos.y + (w.rocket ? .5 : 1.05), t.pos.z); if (t.veh && w.rocket) dir.addScaledVector(t.vel, d / 38); dir.sub(from).normalize(); dir.x += gauss() * e; dir.y += gauss() * e * .7; dir.z += gauss() * e; dir.normalize(); s.m.fire();
+      if (w.rocket) { s.rockets--; this.care[s.team].rockets++; s.target = null; s.think = .8; this.rocket(s, from, dir, w.dmg); } else { this.hitscan(s, from, dir, w.dmg, 70); this.sound(w.sound, p, .55); }
     }
   }
 
   /** Whether a soldier would rather shoot at a vehicle: rockets are for those, and the others take on soft ones when nobody is about. */
   armour(s, t, range) {
-    const rocket = s.kind === 'bazooka'; if (t && !rocket && !(s.kind === 'mg' && Math.random() < .3)) return t; const c = [];
+    const rocket = s.role === 'engineer' && s.rockets > 0; if (t && !rocket && !(s.role === 'rifleman' && s.i % 3 === 0 && Math.random() < .3)) return t; const c = [];
     for (const v of this.fleet.list) { if (v.team === s.team) continue; const d = v.pos.distanceTo(s.pos), soft = v.spec.armour.bullet > .15; if (d < (rocket ? 46 : range) && (rocket ? d > 6 : soft)) c.push([d * (v === s.target ? .6 : 1), v]); } c.sort((a, b) => a[0] - b[0]);
     for (let i = 0; i < Math.min(3, c.length); i++) if (this.sees(s, c[i][1])) return c[i][1]; return t;
+  }
+  /** What a computer soldier holds: an engineer takes the launcher for vehicles and groups, the tool for repairs and the rifle for the rest. */
+  arm(s) {
+    const t = s.target; let k = arms(s.role)[0];
+    if (s.role === 'engineer') { if (s.job?.v) k = 'tool'; else if (t && s.rockets > 0) { const d = t.pos.distanceTo(s.pos); if (t.veh ? d > 6 : d > 8 && d < 36 && (s.rockets > 1 || !this.fleet) && this.pack(t, s.team) >= 3) k = 'bazooka'; } }
+    if (k !== s.kind) { s.kind = k; s.m.setKind(k); s.shotT = Math.max(s.shotT, .5); s.burst = 0; }
+  }
+  /** Enemies standing together where t is. */
+  pack(t, team) { let n = 0; for (const e of this.around(t.pos.x, t.pos.z, 4)) if (e.alive && e.team !== team && !e.vehicle && e.pos.distanceTo(t.pos) < 4) n++; return n; }
+
+  // ---------------------------------------------------------------- medics and engineers
+  /** What a computer soldier does besides fighting. Everything is close by and in sight, so it costs the battle little. */
+  duty(s) {
+    const p = s.pos, now = this.time, calm = !s.target && now - s.hurtT > 1.2; s.job = null; if (s.healT > 0 || s.chute) return;
+    const reach = (q, far) => Math.abs(q.y - p.y) < 2 && Math.hypot(q.x - p.x, q.z - p.z) < far && this.sees(s, { pos: q });
+    if (s.role === 'medic') {
+      if (calm && s.hp < 55 && this.bandage(s)) return;
+      if (now >= s.kitAt) {
+        let n = s.hp < 60 ? 1 : 0, far = null, fd = 15; for (const o of this.around(p.x, p.z, 15)) if (o !== s && o.alive && o.team === s.team && !o.vehicle && o.hp < 75 && Math.abs(o.pos.y - p.y) < 2) { const d = Math.hypot(o.pos.x - p.x, o.pos.z - p.z); if (d < KIT.r - .6) n += o.hp < 45 ? 2 : 1; else if (d < fd && !this.kitAt(s.team, o.pos)) { fd = d; far = o; } }
+        if (n >= (calm ? 1 : 2) && !this.kitAt(s.team, p, 1.4)) this.putKit(s); else if (far && calm && now > s.jobOff && reach(far.pos, 15)) { s.job = { x: far.pos.x, z: far.pos.z, r: 2 }; return; }
+      }
+    }
+    // Repairs come before far targets: with a rifle that reaches through the whole room there is always one.
+    if (s.role === 'engineer' && this.fleet && now > s.jobOff && now - s.hurtT > 2 && !(s.target && s.target.pos.distanceTo(p) < 22)) { let best = null, bd = 24; for (const v of this.fleet.list) if (v.team === s.team && v.hp < v.spec.hp * (v.tended > now - 1 ? .99 : .85) && (!v.plane || v.speed < 1) && now - (v.shockT ?? -9) > FIX.pause) { const d = v.pos.distanceTo(p); if (d < bd && reach(v.pos, 24)) { bd = d; best = v; } } if (best) { s.job = { v: best }; best.hail = now; return; } }
+    if (!calm || now < s.jobOff) return;
+    if (s.hp < 60 || s.hp < 92 && this.kitAt(s.team, p)) { let best = null, bd = 13; for (const k of this.kits) if (k.team === s.team && k.t > 3) { const d = Math.hypot(k.pos.x - p.x, k.pos.z - p.z); if (d < bd && reach(k.pos, 13)) { bd = d; best = k; } } if (best) { s.job = { x: best.pos.x, z: best.pos.z, r: KIT.r * .65 }; } }
+  }
+  /** A side's medkit that reaches a place. */
+  kitAt(team, p, k = 1) { return this.kits.find(q => q.team === team && Math.abs(q.pos.y - p.y) < 2 && Math.hypot(q.pos.x - p.x, q.pos.z - p.z) < KIT.r * k); }
+  /** Put a medkit down. Answers false while the last one is too recent. */
+  putKit(s) {
+    if (s.role !== 'medic' || !s.alive || s.vehicle || s.chute || this.time < s.kitAt) return false; s.kitAt = this.time + KIT.wait; const f = this.field, at = k => { const x = s.pos.x + Math.sin(s.yaw) * k, z = s.pos.z + Math.cos(s.yaw) * k; return V(x, f.height(x, z, s.pos.y + STEP), z); }; let pos = at(1); if (Math.abs(pos.y - s.pos.y) > .5 || f.solid(pos.x, pos.y + .7, pos.z)) pos = at(0); /* in front, or at the feet by a wall or an edge */ const g = makeMedkit(s.team); g.position.copy(pos); g.rotation.y = s.yaw; this.props.add(g);
+    this.kits.push({ g, pos, team: s.team, t: KIT.time }); this.care[s.team].kits++; this.sound('medkit', pos, s.isPlayer ? 1 : .7); return true;
+  }
+  /** A medic's own bandage. */
+  bandage(s) { if (s.role !== 'medic' || !s.alive || s.vehicle || s.chute || s.healT > 0 || s.hp >= 100 || this.time < s.selfAt) return false; s.selfAt = this.time + SELF.wait; s.healT = SELF.time; this.care[s.team].self++; this.sound('heal', s.pos, s.isPlayer ? 1 : .5); return true; }
+  /** A vehicle of the own side that s can work on from here: the nearest, and for the player in front. */
+  broken(s, yaw) { let best = null, bd = FIX.reach; if (this.fleet && s.alive && !s.vehicle) for (const v of this.fleet.list) { if (v.team !== s.team || v.hp >= v.spec.hp) continue; const d = this.fleet.gap(v, tmp.set(s.pos.x, s.pos.y + .8, s.pos.z)); if (d < bd && (v.pos.x - s.pos.x) * Math.sin(yaw) + (v.pos.z - s.pos.z) * Math.cos(yaw) > 0) { bd = d; best = v; } } return best; }
+  /** One step of work on a vehicle. Answers false when it does nothing: whole, or hit hard a moment ago. */
+  repair(s, v, dt) {
+    if (s.role !== 'engineer' || !v.alive || v.team !== s.team || v.hp >= v.spec.hp) return false; v.tended = this.time; if (this.time - (v.shockT ?? -9) < FIX.pause) return false;
+    if (v.fixF !== this.time) { v.fixF = this.time; v.fixN = 0; } const k = [1, FIX.second][v.fixN++] ?? 0, add = Math.min(v.spec.hp - v.hp, v.spec.hp * FIX.rate * k * dt); v.hp += add; this.care[s.team].fixed += add / v.spec.hp;
+    if ((s.fixT -= dt) <= 0) { s.fixT = .38; const a = this.muzzle(s, tmp2); this.fx.emit(a.x, a.y - .2, a.z, 5, 0xffe08a, 4, .06, .3); this.sound('repair', s.pos, s.isPlayer ? .8 : .5); } return true;
+  }
+  /** Circles of all medkits in one draw call. */
+  circles() {
+    const ring = new THREE.RingGeometry(KIT.r - .28, KIT.r, 48).rotateX(-Math.PI / 2); this.rings = new THREE.InstancedMesh(ring, new THREE.MeshBasicMaterial({ transparent: true, opacity: .8, depthWrite: false, toneMapped: false }), 90); this.glows = new THREE.InstancedMesh(new THREE.CircleGeometry(KIT.r - .28, 40).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ transparent: true, opacity: .16, depthWrite: false, toneMapped: false }), 90);
+    for (const m of [this.rings, this.glows]) { m.setColorAt(0, new THREE.Color()); m.frustumCulled = false; m.count = 0; m.visible = false; this.props.add(m); }
+  }
+  /** Everything that heals or comes back by itself. */
+  tend(dt) {
+    const now = this.time, { plan } = this.world, beat = Math.floor(now * 2) !== Math.floor((now - dt) * 2);
+    for (const s of this.soldiers) if (s.alive && s.healT > 0) { s.healT -= dt; s.hp = Math.min(100, s.hp + SELF.hp / SELF.time * dt); if (beat) this.fx.emit(s.pos.x, s.pos.y + 1.2, s.pos.z, 3, 0x9dff9a, 1.6, .09, .7, .8, -2); }
+    let n = 0; for (const k of [...this.kits]) {
+      k.t -= dt; if (k.t <= 0) { this.props.remove(k.g); this.kits.splice(this.kits.indexOf(k), 1); continue; } const shown = !plan || plan.shows(k.pos.x, k.pos.z); k.g.visible = shown; if (shown && n < 90) { const a = Math.min(1, (KIT.time - k.t) * 4) * Math.min(1, k.t * 1.2), c = tint.set(TEAMS[k.team].hud); for (const m of [this.rings, this.glows]) { m.setMatrixAt(n, kitM.makeScale(a, 1, a).setPosition(k.pos.x, k.pos.y + .14, k.pos.z)); m.setColorAt(n, c); } n++; }
+      for (const s of this.around(k.pos.x, k.pos.z, KIT.r)) if (s.alive && s.team === k.team && !s.vehicle && s.hp < 100 && s.kitF !== now && Math.abs(s.pos.y - k.pos.y) < 2 && Math.hypot(s.pos.x - k.pos.x, s.pos.z - k.pos.z) < KIT.r) { s.kitF = now; const add = Math.min(100 - s.hp, KIT.heal * dt); s.hp += add; this.care[k.team].healed += add; if (beat && shown) this.fx.emit(s.pos.x, s.pos.y + 1.2, s.pos.z, 2, 0x9dff9a, 1.6, .09, .7, .8, -2); }
+    }
+    for (const m of [this.rings, this.glows]) { m.count = n; m.visible = n > 0; m.instanceMatrix.needsUpdate = m.instanceColor.needsUpdate = true; } this.rings.material.opacity = .7 + Math.sin(now * 4) * .2;
+    const pl = this.player; if (!pl.isPlayer || !pl.alive) return; for (const k in pl.refill) if (pl.refill[k]) { const a = pl.ammo[k], w = WEAPONS[k]; if (a[1] >= w.reserve) pl.refill[k] = w.refill; else if ((pl.refill[k] -= dt) <= 0) { a[1]++; pl.refill[k] = w.refill; } }
+    if (pl.nades >= NADES.max) pl.nadeBack = NADES.refill; else if ((pl.nadeBack -= dt) <= 0) { pl.nades++; pl.nadeBack = NADES.refill; }
   }
   toggleSquad() {
     this.squad = !this.squad; for (const s of this.soldiers) s.follow = false;
@@ -418,30 +476,23 @@ export class Game {
     for (const s of this.soldiers) {
       const down = s.alive && s.downT > 0; if (down) { s.downT -= dt; const k = Math.max(0, s.downT); this.move(s, s.kx * k, s.kz * k, dt); s.speed = 0; } // knocked over
       if (s.alive) { if (s.chute && !s.isPlayer) this.fleet.glide(s, dt); else if (!s.isPlayer) { if (!down) this.ai(s, dt); } else if (this.time - s.hurtT > 5 && s.hp < 100) s.hp = Math.min(100, s.hp + 9 * dt); }
-      else { s.deadT += dt; if (!s.isPlayer && !s.extra && !this.over && this.live[s.team] && s.deadT > this.delay(s)) this.spawn(s); } // the player comes back through deploy()
+      else { if (s.deadT < 2.4 && s.deadT + dt >= 2.4) this.sound('melt', s.pos, .4); s.deadT += dt; if (!s.isPlayer && !s.extra && !this.over && this.live[s.team] && s.deadT > this.delay(s)) this.spawn(s); } // the player comes back through deploy()
       this.animate(s, dt);
     }
     this.orders(dt); this.updateRover(dt); this.updateShots(dt); if (!this.over) this.fleet?.update(dt); this.updatePoints(dt);
-    for (const p of this.pickups) {
-      if (p.wait > 0) { p.wait -= dt; p.g.visible = p.wait <= 0; continue; } p.g.visible = true; p.g.rotation.y += dt * 1.5; p.g.position.y = p.y + .8 + Math.sin(this.time * 2.5) * .12;
-      if (pl.isPlayer && pl.alive && !pl.vehicle && Math.hypot(pl.pos.x - p.x, pl.pos.z - p.z) < 1.3 && Math.abs(pl.pos.y - p.y) < 2) {
-        if (p.type === 'health') { if (pl.hp >= 100) continue; pl.hp = 100; } else { const a = pl.ammo; if (pl.nades >= 4 && a.sniper[1] >= 20 && a.bazooka[1] >= 5) continue; pl.nades = 4; a.sniper[1] = 20; a.bazooka[1] = 5; }
-        p.wait = 25; play('pickup', .8); this.hooks.pickup?.(p.type);
-      }
-    }
+    this.tend(dt);
     // Leaks get worse in stages, which drip faster and spread the puddles.
     const stages = this.level.leaks?.stages || [], stage = stages.filter(g => this.time > g.after).length; if (stage > this.leakStage) { this.leakStage = stage; this.hooks.leak?.(stages[stage - 1].text); }
     for (const w of this.world.puddles) { const want = w.base * (stages[stage - 1]?.spread ?? 1); w.r += (want - w.r) * Math.min(1, dt * .3); w.mesh.scale.setScalar(w.r); }
     if ((this.hurtT -= dt) <= 0) { this.hurtT = .5; for (const w of this.world.wet) if (w.dps) for (const s of this.soldiers) if (s.alive && Math.abs(s.pos.y - w.y) < .5 && Math.hypot(s.pos.x - w.x, s.pos.z - w.z) < w.r) this.damage(s, w.dps * .5, null); }
   }
   animate(s, dt) {
-    const m = s.m; m.root.position.copy(s.pos); m.root.rotation.y = s.yaw;
+    const m = s.m, root = m.root; root.position.copy(s.pos); // turning and tipping over are numbers for Troops.draw()
     if (!s.alive) { // stiff plastic: topple over, then melt
       const k = Math.min(1, s.deadT / .45), melt = Math.max(0, Math.min(1, (s.deadT - 2.4) / 2)); s.vel.y -= G * dt; s.pos.y = Math.max(this.field.height(s.pos.x, s.pos.z, s.pos.y + STEP), s.pos.y + s.vel.y * dt);
-      m.body.rotation.x = s.fallDir * k * k * Math.PI / 2; m.body.rotation.z = s.fall * k * .4; m.body.position.y = k * .2 * (1 - melt); m.root.scale.set(1 + melt * .4, Math.max(.03, 1 - melt), 1 + melt * .4); if (s.deadT > 4.6) m.root.visible = false; return;
+      m.tip = s.fallDir * k * k * Math.PI / 2; m.roll = s.fall * k * .4; m.lift = k * .2 * (1 - melt); m.wide = 1 + melt * .4; m.tall = Math.max(.03, 1 - melt); if (s.deadT > 4.6) m.root.visible = false; return;
     }
-    m.body.rotation.x = -Math.min(1, Math.max(0, s.downT) * 3) * Math.PI / 2; m.root.scale.set(1, 1, 1); const sp = s.grounded ? Math.min(1, (s.speed || 0) / 5) : 0; s.gait += (sp - s.gait) * Math.min(1, dt * 12); s.walk += dt * (s.speed || 0) * 2.1 * (s.backwards ? -1 : 1);
-    const a = Math.sin(s.walk) * .75 * s.gait; m.legs[0].rotation.x = a + (s.grounded ? 0 : .5); m.legs[1].rotation.x = -a - (s.grounded ? 0 : .3); m.up.rotation.x = -s.pitch * .85 + s.gait * .08; m.body.position.y = Math.abs(Math.cos(s.walk)) * .06 * s.gait; m.up.rotation.y = Math.sin(s.walk) * .05 * s.gait;
+    m.tip = s.downT > 0 ? -Math.min(1, s.downT * 3) * Math.PI / 2 : 0; m.roll = m.lift = 0; m.wide = m.tall = 1;
   }
   updatePoints(dt) {
     const own = this.sides.map(() => 0);

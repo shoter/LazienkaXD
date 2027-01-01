@@ -38,6 +38,21 @@ The menu offers green and tan in the bathroom and the attic, and green, tan, blu
 
 Each army has a shape as well as a colour: green disc, tan square, blue shield, red diamond. A hollow disc is nobody's flag.
 
+## Classes
+
+You pick a class on the deploy screen before every spawn, also when you come in with a vehicle. The last one is remembered. The computer's armies are half riflemen, a fifth medics and the rest engineers; a squad of five has three riflemen, a medic and an engineer.
+
+| Class (key) | 1 | 2 | 3 |
+| --- | --- | --- | --- |
+| Rifleman (Z) | M16, the most damage per second | | |
+| Medic (X) | Submachine gun, the least | Medkit: heals everyone on your side inside its circle for 20 seconds; the next one 30 seconds after the last | Bandage for yourself: 60 health in 1.8 seconds without shooting, every 15 seconds |
+| Engineer (V) | Sniper rifle | Rocket launcher | Repair tool, on levels with vehicles: hold fire beside a damaged vehicle of your side |
+
+- Everybody has three grenades. There are no supplies to pick up: rifles never run dry, and rockets, sniper rounds and grenades come back by themselves.
+- Two medkits that overlap heal no faster than one. Medkits of your side show on both maps.
+- One engineer repairs 3.5 per cent of a vehicle's health a second, a second one adds half of that, more add nothing. A rocket, shell or bomb or steady heavy fire stops the work for 3 seconds.
+- The computer's medics go to the hurt, and hurt soldiers go to a medkit nearby. Its engineers use rockets on vehicles and groups, and damaged vehicles wait a moment for an engineer who is close.
+
 ## Vehicles
 
 On the whole floor, every room an army starts in has a war factory on the floor and an airport up on the furniture, each with a flag of its own beside it: the airstrips lie on the big bed, the sofa bed, the weight bench and the sofa. The storage room has a war factory and the bathroom an airport. All of them belong to nobody at the start, so an army has to take a building's flag before it gets vehicles. A building works for whoever holds its flag and starts its clock again when it changes hands.
@@ -55,29 +70,34 @@ On the whole floor, every room an army starts in has a war factory on the floor 
 | --- | --- |
 | WASD, Shift, Space | Move, sprint, jump |
 | Mouse, left, right | Aim, fire, zoom |
-| 1 2 3 or wheel | M16, sniper, bazooka |
+| 1 2 3 or wheel | Weapons and tools of your class |
 | R, G, F, M | Reload, grenade, call squad, mute |
 | E | Enter or leave a vehicle; bail out of a plane |
 | In a jeep, tank or APC | WASD drives, the mouse aims, left fires, right zooms (tank: machine gun), F lets the APC's squad out |
 | In a plane | The mouse steers, W and S change speed, A and D turn, Space climbs, Shift dives, left fires or drops a bomb, F drops the squad |
+| Deploy map: Z X V | Rifleman, medic, engineer |
 | Deploy map: 1 to 6 | Take a vehicle; the same key again picks another building |
 | Deploy map: mouse, arrows, a flag's letter, 0; Enter or Space | Pick a flag or the base; go in |
 | Esc | Pause; leave the battle to change level |
 
 ## Code
 
-- `js/levels/index.js` level list for the menu; `js/levels/<id>.js` one room each: layout, flags, spawns, pickups, lighting
-- `js/levels/attic/` the attic in parts: `shell.js` the empty room and the view, `light.js` its baked daylight and red light strips, `window-side.js` and `tv-side.js` the furniture, `craft.js` helpers for upholstery, tubes, cloth and mouldings, `prints.js` every drawing used as a texture (all drawn in code), `toys.js` the plush and the gamepads; `battle.js` flags, spawns, pickups, ramps, cover and the robot vacuum
-- `js/levels/floor.js` the whole floor: a list of rooms and doorways. `js/levels/floor/` has one file or set of files per room, `common.js` for shared parts, `battle.js` for flags, bases and supplies and `toys.js` for ramps and cover. `js/levels/attic/room.js` is the attic room as one of them
+- `js/levels/index.js` level list for the menu; `js/levels/<id>.js` one room each: layout, flags, spawns, lighting
+- `js/levels/attic/` the attic in parts: `shell.js` the empty room and the view, `light.js` its baked daylight and red light strips, `window-side.js` and `tv-side.js` the furniture, `craft.js` helpers for upholstery, tubes, cloth and mouldings, `prints.js` every drawing used as a texture (all drawn in code), `toys.js` the plush and the gamepads; `battle.js` flags, spawns, ramps, cover and the robot vacuum
+- `js/levels/floor.js` the whole floor: a list of rooms and doorways. `js/levels/floor/` has one file or set of files per room, `common.js` for shared parts, `battle.js` for flags and bases and `toys.js` for ramps and cover. `js/levels/attic/room.js` is the attic room as one of them
 - `js/rooms.js` levels made of rooms: walls and doorways in the collision field, which rooms are in sight, lamplight per room
 - `js/teams.js` the four armies: colours, shapes, names
 - `js/kit.js` geometry builder and the layered height field used for all collision (ground plus up to six raised slabs per cell, so soldiers can go under a table and stand on it)
 - `js/stage.js` builds a level into a scene and frees it again
 - `js/nav.js` walk graph with a node per walkable surface, and precomputed routes to each flag, plus ways off surfaces no ramp serves
-- `js/game.js` rules, weapons, AI and the robot vacuum (tuning constants are at the top)
+- `js/classes.js` soldier classes and the numbers of all weapons and tools
+- `js/game.js` rules, AI, medkits and repairs, and the robot vacuum
 - `js/map.js` the minimap and the picture for the deploy screen; `js/deploy.js` the deploy screen
 - `js/vehicles/` vehicles and their buildings: `specs.js` speeds, armour, weapons, limits and costs; `fleet.js` production, damage, squads; `drive.js` and `ground.js` driving; `sky.js` and `air.js` flying; `cockpit.js` the player's controls and camera; `bases.js` puts the buildings into a level; `models.js`, `modelkit.js` and `model-*.js` the shapes
 - `js/main.js` input, camera, HUD, level selection and render loop
+- `js/shadows.js` the sun's shadow map in two halves: things that stand still are drawn once, things that move every frame
+- `js/quality.js` picture setting Auto, High or Low (pause menu): Auto lowers the resolution while frames stay slow and raises it again
+- `js/warmup.js` sends a new level to the graphics card before the match starts, so that nothing stutters later
 - `js/soldiers.js`, `js/fx.js`, `js/audio.js` models, particles, synthesised sound
 - `vendor/` three.js r180 (MIT)
 

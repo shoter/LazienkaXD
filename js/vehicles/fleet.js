@@ -1,10 +1,12 @@
 // Vehicles and planes of all sides: who builds what and when, damage, squads, and getting in and out. Driving is in ground.js, flying in air.js.
 import * as THREE from 'three';
 import { S, STEP, BODY } from '../kit.js';
+import { asleep } from '../rooms.js';
 import { TEAMS } from '../teams.js';
-import { makeSoldier } from '../soldiers.js';
+import { arms, FIX } from '../classes.js';
 import { SQUADS } from '../game.js';
-import { makeVehicle, makeParachute, makeWreck, warm } from './models.js';
+import { makeSoldier } from '../soldiers.js';
+import { makeVehicle, makeParachute, makeWreck, warm, samples } from './models.js';
 import { SPECS, KINDS, SQUAD, BASES, BY_HAND, FOOT } from './specs.js';
 import { buildDrive } from './drive.js';
 import { buildSky } from './sky.js';
@@ -42,6 +44,7 @@ export class Fleet {
     }
     for (const p of this.g.points) { const c = p.road.goal, q = c < 0 ? Infinity : Math.hypot(d.X(c) - p.x, d.Z(c) - p.z); const lost = this.g.sides.filter(t => !(p.flow.dist[this.g.home[t].cell] < this.g.nav.INF)); if (lost.length) out.push(`flag ${p.id}: soldiers of ${lost.map(t => TEAMS[t].name).join(', ')} cannot walk there`); if (c < 0) out.push(`flag ${p.id}: soldiers only`); else if (q > p.r) out.push(`flag ${p.id}: vehicles stop ${(q / S).toFixed(2)} m away`); if (p.air.goal < 0) out.push(`flag ${p.id}: planes cannot get there`); } return out;
   }
+  samples() { return samples(this.g.sides); }
   dispose() { for (const o of this.group.children) o.userData.dispose?.(); }
 
   // ---------------------------------------------------------------- buildings
@@ -57,7 +60,7 @@ export class Fleet {
     let best = null, bd = 60; for (let k = 0; k < 120; k++) { const c = d.random(); if (c < 0) break; const x = d.X(c), z = d.Z(c), e = Math.hypot(x - at.x, z - at.z); if (e >= bd) continue; const yaw = rand(-Math.PI, Math.PI), h = d.hull(x, z, d.Y(c), yaw, s.w, s.l); if (h && !this.ground.crowd(null, x, z, yaw, s)) { best = { x, y: h.y, z, yaw }; bd = e; } } return best;
   }
   make(kind, team, at, crew = 'ai') {
-    const spec = this.specs[kind], m = makeVehicle(kind, team), first = this.def.first; this.group.add(m);
+    const spec = this.specs[kind], m = asleep(makeVehicle(kind, team)), first = this.def.first; this.group.add(m);
     const v = { veh: true, kind, spec, team, m, pos: V(at.x, at.y, at.z), yaw: at.yaw, pitch: 0, roll: 0, speed: 0, vel: V(), hp: spec.hp, alive: true, crew, driver: null, name: `${TEAMS[team].name} ${spec.noun}`, kills: 0, deaths: 0, plane: !!spec.plane, aimYaw: at.yaw, aimPitch: 0, guns: (spec.guns ?? []).map(() => ({ wait: 0, left: 0 })), bombs: spec.bombs?.count ?? 0, bombT: 0, squadT: first, due: 0, men: [], born: this.g.time, think: rand(0, .4), spin: 0, i: this.stats.made };
     if (v.plane) this.air.start(v); else this.ground.start(v); this.list.push(v); this.stats.made++; this.pose(v); return v;
   }
@@ -107,13 +110,13 @@ export class Fleet {
   squad(v) {
     if (!this.ready(v)) return false; const n = SQUAD.length; if (this.extras(v.team) + n > SQUADS) { v.squadT = 2; return false; }
     const spots = v.plane ? this.air.landing(v, n) : this.ground.doorstep(v, n); if (spots.length < n) { v.squadT = 1; return false; }
-    v.squadT = v.plane ? this.def.drop : this.def.squad; v.men = []; v.drop = spots.map((at, i) => ({ at, kind: SQUAD[i], t: i * (v.plane ? .3 : .16) })); this.stats.squads++; this.g.hooks.squad?.(v); return true;
+    v.squadT = v.plane ? this.def.drop : this.def.squad; v.men = []; v.drop = spots.map((at, i) => ({ at, role: SQUAD[i], t: i * (v.plane ? .3 : .16) })); this.stats.squads++; this.g.hooks.squad?.(v); return true;
   }
   extras(team) { let n = 0; for (const s of this.g.soldiers) if (s.extra && s.alive && s.team === team) n++; for (const v of this.list) if (v.team === team && v.drop) n += v.drop.length; return n; }
   release(v, dt) { for (const d of v.drop) d.t -= dt; while (v.drop[0]?.t <= 0) { const d = v.drop.shift(); this.man(v, d); } if (!v.drop.length) v.drop = null; }
-  man(v, { at, kind }) {
-    const g = this.g, i = v.men.length, m = makeSoldier(v.team, kind);
-    const s = { team: v.team, i, kind, name: `${v.plane ? 'Para' : 'Trooper'} ${TEAMS[v.team].names[(v.i * 5 + i) % 12]}`, extra: true, m, pos: V(), vel: V(), yaw: v.yaw, pitch: 0, hp: 100, alive: false, isPlayer: false, walk: 0, kills: 0, deaths: 0, gait: 0 }; g.soldiers.push(s); g.spawn(s, true); v.men.push(s);
+  man(v, { at, role }) {
+    const g = this.g, i = v.men.length, kind = arms(role)[0], m = makeSoldier(v.team, kind, role);
+    const s = { team: v.team, i, role, kind, kitAt: 0, selfAt: 0, name: `${v.plane ? 'Para' : 'Trooper'} ${TEAMS[v.team].names[(v.i * 5 + i) % 12]}`, extra: true, m, pos: V(), vel: V(), yaw: v.yaw, pitch: 0, hp: 100, alive: false, isPlayer: false, walk: 0, kills: 0, deaths: 0, gait: 0 }; g.soldiers.push(s); g.spawn(s, true); v.men.push(s);
     if (v.plane) { s.pos.set(v.pos.x, v.pos.y - .8, v.pos.z); s.land = at; this.chute(s); } else s.pos.set(at.x, at.y, at.z); s.born = g.time - 1; g.animate(s, 0);
   }
   /** Hang a soldier on a parachute. */
@@ -151,7 +154,7 @@ export class Fleet {
   /** Distance from a point to a hull; 0 inside. */
   gap(v, p) { const x = p.x - v.pos.x, z = p.z - v.pos.z, sn = Math.sin(v.yaw), cs = Math.cos(v.yaw); return Math.hypot(Math.max(0, Math.abs(x * cs - z * sn) - v.spec.w), Math.max(0, Math.abs(x * sn + z * cs) - v.spec.l), Math.max(0, p.y - v.pos.y - v.spec.h, v.pos.y - p.y)); }
   hurt(v, amt, by, type) {
-    const g = this.g; if (!v.alive || g.over || by && by.team === v.team || g.time - v.born < 1.5) return; amt *= (type ? v.spec.armour[type] : 1) * (!by || by.veh || by.vehicle ? 1 : by.isPlayer ? BY_HAND / (type === 'blast' ? 1 : 3) : FOOT); if (v.driver && by) amt *= g.diff.dmg; v.hp -= amt; v.hurtT = g.time; v.foe = by?.vehicle ?? by;
+    const g = this.g; if (!v.alive || g.over || by && by.team === v.team || g.time - v.born < 1.5) return; amt *= (type ? v.spec.armour[type] : 1) * (!by || by.veh || by.vehicle ? 1 : by.isPlayer ? BY_HAND / (type === 'blast' ? 1 : 3) : FOOT); if (v.driver && by) amt *= g.diff.dmg; v.hp -= amt; v.hurtT = g.time; v.sting = Math.max(0, (v.sting ?? 0) - (g.time - (v.stingT ?? 0)) * v.spec.hp * FIX.sting) + amt; v.stingT = g.time; if (v.sting > v.spec.hp * FIX.sting) v.shockT = g.time; v.foe = by?.vehicle ?? by;
     if (Math.random() < Math.min(1, amt / 12)) g.fx.emit(v.pos.x + rand(-1, 1), v.pos.y + v.spec.h * .7, v.pos.z + rand(-1, 1), 3, 0xffd36b, 5, .06, .3); if (v.driver) g.hooks.hurt?.(by); if (by?.isPlayer) g.hooks.hit?.(v.hp <= 0); if (v.hp <= 0) this.destroy(v, by);
   }
   blast(p, by, dmg, R) { for (const v of [...this.list]) { if (by && v.team === by.team) continue; const d = this.gap(v, p); if (d < R * .8) { if (d > .5 && g_blocked(this.g.field, p, v)) continue; this.hurt(v, dmg * Math.min(1, 1.15 - d / R), by, 'blast'); } } }
@@ -194,7 +197,7 @@ export class Fleet {
       if (v.hp < v.spec.hp * .4 && Math.random() < dt * 9) g.fx.emit(v.pos.x, v.pos.y + v.spec.h * .8, v.pos.z, 1, 0x4c4a46, 1, .3, 1, 1, -4);
       if (v.crew) { const d = v.pos.distanceTo(g.listener); if (d < nd) { nd = d; near = v; } }
     }
-    if (near && (this.humT -= dt) <= 0) { this.humT = .26; g.sound(near.plane ? 'prop' : 'motor', near.pos, near.driver ? .5 : .8); }
+    if (near && (this.humT -= dt) <= 0) { this.humT = .26; g.sound(near.plane ? 'prop' : 'motor', near.pos, near.driver ? .5 : .8, .8 + .5 * Math.min(1, Math.abs(near.speed) / near.spec.speed)); }
     this.updateShots(dt);
     for (const w of [...this.wrecks]) { w.t += dt; const p = w.m.position; w.vy -= G * dt; const x = p.x + w.vx * dt, z = p.z + w.vz * dt; if (!g.field.solid(x, p.y + .5, z)) { p.x = x; p.z = z; } const y = g.field.heightNear(p.x, p.z, p.y + .5); p.y = Math.max(y, p.y + w.vy * dt); if (p.y <= y) w.vy = w.vx = w.vz = 0; if (w.t < 3.5 && Math.random() < dt * 8) g.fx.emit(p.x, p.y + .8, p.z, 1, 0x3c3a37, 1.5, .4, 1.2, 1, -5); if (w.t > 6) { w.m.scale.y = Math.max(.02, 1 - (w.t - 6) / 1.5); if (w.t > 7.5) { this.group.remove(w.m); this.wrecks.splice(this.wrecks.indexOf(w), 1); } } }
     for (const c of [...this.chutes]) { const s = c.s; c.t += dt; if (s.isPlayer && s.grounded && c.t > .3 && s.chute === c) s.chute = null; if (s.chute === c && s.alive) { c.m.position.set(s.pos.x, s.pos.y + 1.2, s.pos.z); const k = Math.min(1, c.t * 3); c.m.scale.set(k, k, k); } else { c.gone = (c.gone ?? 0) + dt; c.m.scale.set(1, Math.max(.02, 1 - c.gone * 1.6), 1); if (c.gone > .8) { this.group.remove(c.m); this.chutes.splice(this.chutes.indexOf(c), 1); if (s.chute === c) s.chute = null; } } }

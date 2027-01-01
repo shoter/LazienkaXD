@@ -11,18 +11,14 @@ export default {
   points: [
     { id: 'A', name: 'Laundry', x: .42, z: 1.24, owner: 0 },
     { id: 'B', name: 'Washing machine', x: -.62, z: 1.32, owner: -1 },
-    { id: 'C', name: 'Bath mat', x: .45, z: .12, owner: -1 },
+    { id: 'C', name: 'Bath mat', x: .45, z: -.04, owner: -1 },
     { id: 'D', name: 'Bathtub', x: -.65, z: -.66, owner: -1, radius: .205 },
-    { id: 'E', name: 'The Throne', x: .30, z: -1.03, owner: 1 },
+    { id: 'E', name: 'The Throne', x: .30, z: -1.1, owner: 1 },
   ],
   spawns: {
     green: { facing: [0, -1], regions: [{ z0: 1.8, y: 0 }] },
     tan: { facing: [0, 1], regions: [{ z1: -1.78, x1: .52, y: 0 }] },
   },
-  pickups: [
-    { type: 'health', x: .675, z: .25 }, { type: 'health', x: -.63, z: .68 }, { type: 'health', x: .1, z: -.975 }, { type: 'health', x: -.525, z: -.4 }, { type: 'ammo', x: .3, z: 1.575 },
-    { type: 'ammo', x: .25, z: -.4 }, { type: 'ammo', x: -.65, z: 1.25 }, { type: 'ammo', x: .05, z: -1.425 }, { type: 'ammo', x: .63, z: -1.615 }, { type: 'health', x: .7, z: 1.75 },
-  ],
   // Puddles decide matches: keep as much water near the green base as near the tan one, and none on a home flag.
   puddles: [{ x: 0, z: -1.52, r: .11 }, { x: 0, z: -.30, r: .17 }, { x: .62, z: -.72, r: .12 }, { x: .40, z: 1.72, r: .12 }, { x: -.02, z: .62, r: .13 }],
   // Water drips from the fittings; the front one lands in the bucket. Each stage drips faster and spreads the puddles.
@@ -122,7 +118,7 @@ function build(kit, scene) {
   kit.cyl([-.982, .94, -1.34], [-.982, 1.65, -1.34], .012, M.chrome, DECO); kit.cyl([-.982, 1.65, -1.34], [-.88, 1.65, -1.34], .012, M.chrome, DECO); kit.cyl([-.88, 1.65, -1.34], [-.86, 1.61, -1.34], .03, M.chrome, DECO, 24, .055);
   // Way up: a cardboard ramp, a bamboo bath tray, and a sponge wedge down into the basin.
   kit.ramp(-.285, -.115, [[-.45, 0], [-1.42, .60], [-1.60, .60], [-1.60, 0]], M.card);
-  kit.box(-1.0, .588, -1.60, -.115, .605, -1.42, M.bamboo);
+  kit.box(-1.0, .588, -1.76, -.115, .605, -1.42, M.bamboo); kit.blocker(-.9, .24, -1.76, -.42, .587, -1.5); // the tray closes the end of the basin: whoever fell in behind the wedge stayed there
   kit.ramp(-.745, -.565, [[-.93, .245], [-1.42, .60], [-1.45, .60], [-1.45, .245]], M.sponge);
   // Rubber duck.
   const dx = -.79, dz = -.40, dy = .25;
